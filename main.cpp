@@ -6,8 +6,11 @@ This program is distributed in the hope that it will be useful, but WITHOUT ANY 
 You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>. */
 #include <iostream>
 
+#include <algorithm>
+#include <array>
 #include <map>
 #include <string>
+#include <string_view>
 #include <sstream>
 #include <istream>
 #include <iomanip>
@@ -447,12 +450,12 @@ constexpr Direction pawnDirection(Side s) {
     return s == WHITE ? UP : DOWN;
 }
 
-inline Bitboard operator&(Bitboard b, Square s) { return b & bb(s); }
-inline Bitboard operator|(Bitboard b, Square s) { return b | bb(s); }
-inline Bitboard operator^(Bitboard b, Square s) { return b ^ bb(s); }
-inline Bitboard operator&(Square s, Bitboard b) { return b & s; }
-inline Bitboard operator|(Square s, Bitboard b) { return b | s; }
-inline Bitboard operator^(Square s, Bitboard b) { return b ^ s; }
+constexpr Bitboard operator&(Bitboard b, Square s) { return b & bb(s); }
+constexpr Bitboard operator|(Bitboard b, Square s) { return b | bb(s); }
+constexpr Bitboard operator^(Bitboard b, Square s) { return b ^ bb(s); }
+constexpr Bitboard operator&(Square s, Bitboard b) { return b & s; }
+constexpr Bitboard operator|(Square s, Bitboard b) { return b | s; }
+constexpr Bitboard operator^(Square s, Bitboard b) { return b ^ s; }
 
 inline Bitboard& operator|=(Bitboard& b, Square s) { return b |= bb(s); }
 inline Bitboard& operator^=(Bitboard& b, Square s) { return b ^= bb(s); }
@@ -468,9 +471,6 @@ inline Bitboard  operator|(Square s1, Square s2) { return bb(s1) | bb(s2); }
 namespace alette {
 
 namespace BB {
-
-void debug(Bitboard b);
-void init();
 
 } // namespace Bitboard
 
@@ -495,20 +495,8 @@ inline Square bitscan(Bitboard b) {
 
 struct PextEntry {
     Bitboard  mask;
-    Bitboard *data;
-
-    inline Bitboard attacks(Bitboard occupied) const {
-        return data[pext(occupied, mask)];
-    }
+    uint32_t offset;
 };
-
-extern Bitboard PAWN_ATTACK[NB_SIDE][NB_SQUARE];
-extern Bitboard KNIGHT_MOVE[NB_SQUARE];
-extern Bitboard KING_MOVE[NB_SQUARE];
-extern PextEntry BISHOP_MOVE[NB_SQUARE];
-extern PextEntry ROOK_MOVE[NB_SQUARE];
-
-extern Bitboard BETWEEN_BB[NB_SQUARE][NB_SQUARE];
 
 template<Direction D>
 constexpr Bitboard shift(Bitboard b)
@@ -525,6 +513,153 @@ constexpr Bitboard shift(Bitboard b)
         default: static_assert(true, "invalid shift direction");
     }
 }
+
+constexpr uint64_t pextConstexpr(uint64_t bitboard, uint64_t mask) {
+    uint64_t result = 0;
+    for (uint64_t resultBit = 0; mask;) {
+        const uint64_t lowest = mask & (0ULL - mask);
+        if (bitboard & lowest)
+            result |= 1ULL << resultBit;
+        mask &= mask - 1;
+        resultBit++;
+    }
+    return result;
+}
+
+namespace BB {
+
+template<Direction Dir>
+constexpr Bitboard slidingRay(Square sq, Bitboard occupied) {
+    Bitboard attacks = 0;
+    Bitboard b = bb(sq);
+
+    for (int i = 0; i < 7; i++) {
+        b = shift<Dir>(b);
+        if (!b)
+            break;
+        attacks |= b;
+        if (b & occupied)
+            break;
+    }
+
+    return attacks;
+}
+
+template<PieceType Pt>
+constexpr Bitboard slidingAttacks(Square sq, Bitboard occupied) {
+    if constexpr (Pt == ROOK)
+        return slidingRay<UP>(sq, occupied)
+             | slidingRay<DOWN>(sq, occupied)
+             | slidingRay<RIGHT>(sq, occupied)
+             | slidingRay<LEFT>(sq, occupied);
+    else
+        return slidingRay<UP_RIGHT>(sq, occupied)
+             | slidingRay<UP_LEFT>(sq, occupied)
+             | slidingRay<DOWN_RIGHT>(sq, occupied)
+             | slidingRay<DOWN_LEFT>(sq, occupied);
+}
+
+struct Data {
+    Bitboard pawnAttack[NB_SIDE][NB_SQUARE];
+    Bitboard knightMove[NB_SQUARE];
+    Bitboard kingMove[NB_SQUARE];
+    Bitboard between[NB_SQUARE][NB_SQUARE];
+};
+
+template<size_t Size>
+struct PextData {
+    PextEntry move[NB_SQUARE];
+    Bitboard data[Size];
+
+    inline Bitboard attacks(Square sq, Bitboard occupied) const {
+        const PextEntry& entry = move[sq];
+        return data[entry.offset + pext(occupied, entry.mask)];
+    }
+};
+
+template<PieceType Pt>
+constexpr auto makePextData() {
+    constexpr size_t TableSize = Pt == ROOK ? 0x19000 : 0x1480;
+    PextData<TableSize> result{};
+    int size = 0;
+    int offset = 0;
+
+    for (int i = 0; i < NB_SQUARE; i++) {
+        const Square sq = Square(i);
+        const Bitboard edges =
+            ((Rank1BB | Rank8BB) & ~bb(rankOf(sq)))
+          | ((FileABB | FileHBB) & ~bb(fileOf(sq)));
+
+        PextEntry& entry = result.move[sq];
+        entry.mask = slidingAttacks<Pt>(sq, 0) & ~edges;
+        entry.offset = offset;
+
+        size = 0;
+        Bitboard occupied = 0;
+        do {
+            result.data[entry.offset + pextConstexpr(occupied, entry.mask)] =
+                slidingAttacks<Pt>(sq, occupied);
+            size++;
+            occupied = (occupied - entry.mask) & entry.mask;
+        } while (occupied);
+
+        offset += size;
+    }
+    return result;
+}
+
+constexpr Data makeData() {
+    Data data{};
+
+    for (int i = SQ_A1; i < NB_SQUARE; ++i) {
+        const Square sq = Square(i);
+        const Bitboard bit = bb(sq);
+
+        data.pawnAttack[WHITE][sq] =
+            shift<UP_LEFT>(bit) | shift<UP_RIGHT>(bit);
+        data.pawnAttack[BLACK][sq] =
+            shift<DOWN_RIGHT>(bit) | shift<DOWN_LEFT>(bit);
+
+        data.kingMove[sq] =
+            shift<UP>(bit) | shift<DOWN>(bit) | shift<RIGHT>(bit) | shift<LEFT>(bit)
+          | shift<UP_RIGHT>(bit) | shift<UP_LEFT>(bit)
+          | shift<DOWN_RIGHT>(bit) | shift<DOWN_LEFT>(bit);
+
+        data.knightMove[sq] =
+            shift<UP_LEFT>(shift<UP>(bit)) | shift<UP_RIGHT>(shift<UP>(bit))
+          | shift<UP_RIGHT>(shift<RIGHT>(bit)) | shift<DOWN_RIGHT>(shift<RIGHT>(bit))
+          | shift<DOWN_RIGHT>(shift<DOWN>(bit)) | shift<DOWN_LEFT>(shift<DOWN>(bit))
+          | shift<DOWN_LEFT>(shift<LEFT>(bit)) | shift<UP_LEFT>(shift<LEFT>(bit));
+
+        for (int j = SQ_A1; j < NB_SQUARE; ++j) {
+            const Square sq2 = Square(j);
+            const Bitboard bit2 = bb(sq2);
+
+            if (slidingAttacks<ROOK>(sq, 0) & bb(sq2)) {
+                data.between[sq][sq2] =
+                    slidingAttacks<ROOK>(sq, bit2)
+                  & slidingAttacks<ROOK>(sq2, bit);
+            } else if (slidingAttacks<BISHOP>(sq, 0) & bb(sq2)) {
+                data.between[sq][sq2] =
+                    slidingAttacks<BISHOP>(sq, bit2)
+                  & slidingAttacks<BISHOP>(sq2, bit);
+            }
+        }
+    }
+
+    return data;
+}
+
+inline constexpr Data DATA = makeData();
+inline constexpr auto ROOK_TABLE = makePextData<ROOK>();
+inline constexpr auto BISHOP_TABLE = makePextData<BISHOP>();
+
+} // namespace BB
+
+inline constexpr const Bitboard (&PAWN_ATTACK)[NB_SIDE][NB_SQUARE] = BB::DATA.pawnAttack;
+inline constexpr const Bitboard (&KNIGHT_MOVE)[NB_SQUARE] = BB::DATA.knightMove;
+inline constexpr const Bitboard (&KING_MOVE)[NB_SQUARE] = BB::DATA.kingMove;
+inline constexpr const Bitboard (&BETWEEN_BB)[NB_SQUARE][NB_SQUARE] = BB::DATA.between;
 
 inline Bitboard pawnAttacks(Side side, Square sq) {
     return PAWN_ATTACK[side][sq];
@@ -543,9 +678,9 @@ inline Bitboard sliderAttacks(Square sq, Bitboard occupied) {
     static_assert(Pt == ROOK || Pt == BISHOP);
 
     if constexpr (Pt == ROOK)
-        return ROOK_MOVE[sq].attacks(occupied);
+        return BB::ROOK_TABLE.attacks(sq, occupied);
     else
-        return BISHOP_MOVE[sq].attacks(occupied);
+        return BB::BISHOP_TABLE.attacks(sq, occupied);
 }
 
 template<PieceType Pt>
@@ -567,12 +702,59 @@ inline Bitboard betweenBB(Square from, Square to) {
 namespace alette {
 
 namespace Zobrist {
-    extern Bitboard keys[NB_PIECE][NB_SQUARE];
-    extern Bitboard enpassantKeys[NB_FILE+1];
-    extern Bitboard castlingKeys[NB_CASTLING_RIGHT];
-    extern Bitboard sideToMoveKey;
+    struct RandomState {
+        uint64_t seed;
+        uint64_t value;
+    };
 
-    void init();
+    constexpr RandomState next(RandomState state) {
+        state.seed += 0x9E3779B97F4A7C15ull;
+        uint64_t z = state.seed;
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
+        z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
+        state.value = z ^ (z >> 31);
+        return state;
+    }
+
+    struct ZobristData {
+        Bitboard keys[NB_PIECE][NB_SQUARE];
+        Bitboard enpassantKeys[NB_FILE + 1];
+        Bitboard castlingKeys[NB_CASTLING_RIGHT];
+        Bitboard sideToMoveKey;
+    };
+
+    constexpr ZobristData makeZobristData() {
+        ZobristData data{};
+        RandomState random{1234567890, 0};
+
+        for (int i = 0; i < NB_PIECE; i++) {
+            for (int j = 0; j < NB_SQUARE; j++) {
+                random = next(random);
+                data.keys[i][j] = random.value;
+            }
+        }
+
+        for (int i = 0; i < NB_CASTLING_RIGHT; i++) {
+            random = next(random);
+            data.castlingKeys[i] = random.value;
+        }
+
+        for (int i = 0; i < NB_FILE; i++) {
+            random = next(random);
+            data.enpassantKeys[i] = random.value;
+        }
+        data.enpassantKeys[NB_FILE] = 0;
+
+        random = next(random);
+        data.sideToMoveKey = random.value;
+        return data;
+    }
+
+    inline constexpr ZobristData DATA = makeZobristData();
+    inline constexpr const Bitboard (&keys)[NB_PIECE][NB_SQUARE] = DATA.keys;
+    inline constexpr const Bitboard (&enpassantKeys)[NB_FILE + 1] = DATA.enpassantKeys;
+    inline constexpr const Bitboard (&castlingKeys)[NB_CASTLING_RIGHT] = DATA.castlingKeys;
+    inline constexpr const Bitboard sideToMoveKey = DATA.sideToMoveKey;
 }
 
 } /* namespace alette */
@@ -1568,7 +1750,6 @@ private:
 namespace alette {
 
 constexpr size_t TT_DEFAULT_SIZE = 1024*1024*16;
-
 constexpr size_t TT_CACHE_LINE_SIZE = 64;
 
 enum Bound {
@@ -1661,8 +1842,6 @@ public:
     TTResult get(uint64_t hash);
     void set(TTEntry *tte, uint64_t hash, int depth, int ply, Bound bound, Move move, Score score, bool pv);
 
-    inline void prefetch(uint64_t hash) const { __builtin_prefetch(&buckets[index(hash)]); }
-
     size_t usage() const;
     inline size_t size() const { return nbBuckets; }
 
@@ -1747,8 +1926,6 @@ bool MovePicker::enumerate(const Handler &handler) {
     
     bool skipQuiets = false;
 
-    tt.prefetch(pos->getHashAfter(ttMove));
-
     // TT Move
     if (pos->isLegal<Me>(ttMove)) {
         CALL_HANDLER(ttMove, skipQuiets);
@@ -1763,8 +1940,6 @@ bool MovePicker::enumerate(const Handler &handler) {
     if (pos->inCheck()) {
         enumerateLegalMoves<Me, ALL_MOVES>(*pos, [&](Move m) {
             if (m == ttMove) return true; // continue;
-
-            tt.prefetch(pos->getHashAfter(m));
 
             ScoredMove newMove = ScoredMove(m, scoreEvasion<Me>(m));
             moves.insert_sorted(newMove, compare);
@@ -1846,13 +2021,11 @@ bool MovePicker::enumerate(const Handler &handler) {
 
     // Bad tacticals
     for (current = moves.begin(); current != endBadTacticals; current++) {
-        tt.prefetch(pos->getHashAfter(current->move));
         CALL_HANDLER(current->move, skipQuiets);
     }
 
     // Bad quiets
     for (current = beginQuiets; current != endBadQuiets && !skipQuiets; current++) {
-        tt.prefetch(pos->getHashAfter(current->move));
         CALL_HANDLER(current->move, skipQuiets);
     }
 
@@ -1924,7 +2097,7 @@ MoveScore MovePicker::scoreQuiet(Move m) {
     return score;
 }
 
-} /* namespace alette */
+}
 
 #include <atomic>
 #include <thread>
@@ -2130,14 +2303,19 @@ public:
 private:
     typedef bool (Uci::*UciCommandHandler)(std::istringstream& is);
     struct CaseInsensitiveComparator {
-        bool operator() (const std::string&s1, const std::string&s2) const {
+        bool operator() (std::string_view s1, std::string_view s2) const {
             return std::lexicographical_compare(s1.begin(), s1.end(), s2.begin(), s2.end(), [](char c1, char c2) { 
                 return tolower(c1) < tolower(c2);
             });
         }
     };
 
-    std::map<std::string, UciOption, CaseInsensitiveComparator> options;
+    struct OptionEntry {
+        std::string_view name;
+        UciOption option;
+    };
+
+    std::array<OptionEntry, 3> options;
     std::map<std::string, UciCommandHandler> commands;
     UciEngine engine;
 
@@ -2163,21 +2341,19 @@ namespace alette::Test {
 
 void run();
 
-} /* namespace alette::Test */
+}
 
 namespace alette {
 
 template<bool Div> size_t perft(Position &pos, int depth);
 void perft(Position &pos, int depth);
 
-} /* namespace alette */
+}
 
 using namespace alette;
 
 int main(int argc, char* argv[])
 {
-    BB::init();
-    Zobrist::init();
 
     Uci uci;
     uci.loop(argc, argv);
@@ -2246,162 +2422,10 @@ UciOption& UciOption::operator=(const std::string& newValue)
 
 namespace alette {
 
-Bitboard PAWN_ATTACK[NB_SIDE][NB_SQUARE];
-Bitboard KNIGHT_MOVE[NB_SQUARE];
-Bitboard KING_MOVE[NB_SQUARE];
-PextEntry ROOK_MOVE[NB_SQUARE];
-PextEntry BISHOP_MOVE[NB_SQUARE];
-
-Bitboard BETWEEN_BB[NB_SQUARE][NB_SQUARE];
-
-Bitboard ROOK_DATA[0x19000];
-Bitboard BISHOP_DATA[0x1480];
-
-namespace BB {
-
-template<Direction Dir>
-inline Bitboard slidingRay(Square sq, Bitboard occupied) 
-{
-    Bitboard attacks = 0;
-    Bitboard b = (1ULL << sq);
-
-    do {
-        attacks |= (b = shift<Dir>(b));
-    } while(b & ~occupied);
-
-    return attacks;
-}
-
-template<PieceType Pt>
-Bitboard slidingAttacks(Square sq, Bitboard occupied) 
-{
-    if constexpr (Pt == ROOK)
-        return slidingRay<UP>(sq, occupied) 
-            | slidingRay<DOWN>(sq, occupied) 
-            | slidingRay<RIGHT>(sq, occupied) 
-            | slidingRay<LEFT>(sq, occupied);
-    else
-        return slidingRay<UP_RIGHT>(sq, occupied) 
-            | slidingRay<UP_LEFT>(sq, occupied) 
-            | slidingRay<DOWN_RIGHT>(sq, occupied) 
-            | slidingRay<DOWN_LEFT>(sq, occupied);
-}
-
-template<PieceType Pt>
-void init_pext(Bitboard table[], PextEntry magics[]) {
-    int size = 0;
-
-    for (int i=0; i<NB_SQUARE; i++) {
-        Square s = Square(i);
-
-        Bitboard edges = ((Rank1BB | Rank8BB) & ~bb(rankOf(s))) | ((FileABB | FileHBB) & ~bb(fileOf(s)));
-
-        PextEntry& m = magics[s];
-        m.mask  = slidingAttacks<Pt>(s, 0) & ~edges;
-        m.data = s == SQ_A1 ? table : magics[s - 1].data + size;
-
-        size = 0;
-        Bitboard b = 0;
-        do {
-            m.data[pext(b, m.mask)] = slidingAttacks<Pt>(s, b);
-
-            size++;
-            b = (b - m.mask) & m.mask;
-        } while (b);
-    }
-}
-
-void debug(Bitboard bb)
-{
-	std::cout << "Bitboard:" << std::endl;
-	int sq = 0;
-	for (; sq != 64; ++sq) {
-		if (sq && !(sq & 7))
-			std::cout << std::endl;
-
-		if ((1ULL << (sq ^ 56)) & bb)
-			std::cout << "X  ";
-		else
-			std::cout << "-  ";
-	}
-	std::cout << std::endl;
-}
-
-void init()
-{
-    for (Square s=SQ_A1; s<NB_SQUARE; ++s) {
-        Bitboard b = bb(s);
-
-        PAWN_ATTACK[WHITE][s] = shift<UP_LEFT>(b) | shift<UP_RIGHT>(b);
-        PAWN_ATTACK[BLACK][s] = shift<DOWN_RIGHT>(b) | shift<DOWN_LEFT>(b);
-
-        KING_MOVE[s] = shift<UP>(b) | shift<DOWN>(b) | shift<RIGHT>(b) | shift<LEFT>(b)
-                     | shift<UP_RIGHT>(b) | shift<UP_LEFT>(b) | shift<DOWN_RIGHT>(b) | shift<DOWN_LEFT>(b);
-
-        KNIGHT_MOVE[s] = shift<UP_LEFT>( shift<UP>(b) ) | shift<UP_RIGHT>( shift<UP>(b) )
-                       | shift<UP_RIGHT>( shift<RIGHT>(b) ) | shift<DOWN_RIGHT>( shift<RIGHT>(b) )
-                       | shift<DOWN_RIGHT>( shift<DOWN>(b) ) | shift<DOWN_LEFT>( shift<DOWN>(b) )
-                       | shift<DOWN_LEFT>( shift<LEFT>(b) ) | shift<UP_LEFT>( shift<LEFT>(b) )
-                       ;
-
-        for(Square s2=SQ_A1; s2<NB_SQUARE; ++s2) {
-            Bitboard b2 = bb(s2);
-
-            if (slidingAttacks<ROOK>(s, 0) & s2) {
-                BETWEEN_BB[s][s2] |= slidingAttacks<ROOK>(s, b2) & slidingAttacks<ROOK>(s2, b);
-            } else if (slidingAttacks<BISHOP>(s, 0) & s2) {
-                BETWEEN_BB[s][s2] = slidingAttacks<BISHOP>(s, b2) & slidingAttacks<BISHOP>(s2, b);
-            }
-        }
-    }
-
-    init_pext<ROOK>(ROOK_DATA, ROOK_MOVE);
-    init_pext<BISHOP>(BISHOP_DATA, BISHOP_MOVE);
-}
-
-} // namespace Bitboard
-
-} /* namespace alette */
-
-namespace alette {
-
 namespace Zobrist {
-    Bitboard keys[NB_PIECE][NB_SQUARE];
-    Bitboard enpassantKeys[NB_FILE+1];
-    Bitboard castlingKeys[NB_CASTLING_RIGHT];
-    Bitboard sideToMoveKey;
-
-    uint64_t fastrand() {
-        static uint64_t seed = 1234567890;
-
-        uint64_t z = (seed += 0x9E3779B97F4A7C15ull); 
-        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull; 
-        z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
-        return z ^ (z >> 31);
-    }
-
-    void init() {
-        for (int i=0; i<NB_PIECE; i++) {
-            for (int j=0; j<NB_SQUARE; j++) {
-                keys[i][j] = fastrand();
-            }
-        }
-
-        for (int i=0; i<NB_CASTLING_RIGHT; i++) {
-            castlingKeys[i] = fastrand();
-        }
-
-        for (int i=0; i<NB_FILE; i++) {
-            enpassantKeys[i] = fastrand();
-        }
-        enpassantKeys[NB_FILE] = 0; // used to avoid branching in doMove()
-
-        sideToMoveKey = fastrand();
-    }
 }
 
 } /* namespace alette */
-#include <cstring>
 
 namespace alette {
 
@@ -2540,7 +2564,7 @@ bool Position::setFromFEN(const std::string &fen) {
     }
     sideToMove = ((token[0] == 'w') ? WHITE : BLACK);
 
-    // Casteling
+    // Castling
     parser >> std::skipws >> token;
     for(auto c : token) {
         if (c == 'K') setCastlingRights(WHITE_KING_SIDE);
@@ -2746,8 +2770,6 @@ template<Side Me>
 inline void Position::setPiece(Square sq, Piece p) {
     Bitboard b = bb(sq);
     pieces[sq] = p;
-    //typeBB[ALL_PIECES] |= b;
-    //typeBB[pieceType(p)] |= b;
     sideBB[Me] |= b;
     piecesBB[p] |= b;
 }
@@ -2756,8 +2778,6 @@ inline void Position::unsetPiece(Square sq) {
     Bitboard b = bb(sq);
     Piece p = pieces[sq];
     pieces[sq] = NO_PIECE;
-    //typeBB[ALL_PIECES] &= ~b;
-    //typeBB[pieceType(p)] &= ~b;
     sideBB[Me] &= ~b;
     piecesBB[p] &= ~b;
 }
@@ -2768,8 +2788,6 @@ inline void Position::movePiece(Square from, Square to) {
 
     pieces[to] = p;
     pieces[from] = NO_PIECE;
-    //typeBB[ALL_PIECES] ^= fromTo;
-    //typeBB[pieceType(p)] ^= fromTo;
     sideBB[Me] ^= fromTo;
     piecesBB[p] ^= fromTo;
 }
@@ -2792,9 +2810,6 @@ void Position::doMove(Move m) {
 
     // Reset epSquare (branchless)
     h ^= Zobrist::enpassantKeys[fileOf(state->epSquare) + NB_FILE*(state->epSquare == SQ_NONE)];
-    /*if (state->epSquare != SQ_NONE) {
-        h ^= Zobrist::enpassantKeys[fileOf(state->epSquare)];
-    }*/
 
     State *oldState = state++;
     state->epSquare = SQ_NONE;
@@ -3749,14 +3764,16 @@ void Console::setLogFile(const std::string &filename) {
     file = new std::ofstream(filename, std::ios::app);
 }
 
-Uci::Uci()  {
+Uci::Uci()
+    : options{{
+        {"Debug Log File", UciOption("", [this] (const UciOption &opt) { console.setLogFile(opt); })},
+        {"Hash", UciOption((TT_DEFAULT_SIZE / (1024 * 1024)), 1, 1048576, [this] (const UciOption &opt) {
+            engine.setHashSize(int64_t(opt)*1024*1024);
+        })},
+        {"Threads", UciOption(1, 1, 1)}
+    }}
+{
     console << "alette " << VERSION << " by Joseph Huang" << std::endl;
-    
-    options["Debug Log File"] = UciOption("", [&] (const UciOption &opt) { console.setLogFile(opt); });
-    options["Hash"] = UciOption(64, 1, 1048576, [&] (const UciOption &opt) { 
-        engine.setHashSize(int64_t(opt)*1024*1024);
-    });
-    options["Threads"] = UciOption(1, 1, 1);
 
     commands["uci"] = &Uci::cmdUci;
     commands["isready"] = &Uci::cmdIsReady;
@@ -3922,10 +3939,17 @@ bool Uci::cmdSetOption(std::istringstream& is) {
         value += (value.empty() ? "" : " ") + token;
     }
 
-    if (!options.count(name))
+    const CaseInsensitiveComparator compare;
+    auto option = std::find_if(options.begin(), options.end(), [&] (const OptionEntry &entry) {
+        return !compare(entry.name, name) && !compare(name, entry.name);
+    });
+
+    if (option == options.end()) {
         console << "Unknown option '" << name << "'" << std::endl;
-        
-    options[name] = value;
+        return true;
+    }
+
+    option->option = value;
 
     return true;
 }
