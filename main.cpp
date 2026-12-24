@@ -26,24 +26,26 @@ You should have received a copy of the GNU General Public License along with thi
 
 namespace alette {
 
-using TimeMs = std::chrono::milliseconds::rep;
+using namespace std;
+
+using TimeMs = chrono::milliseconds::rep;
 
 inline TimeMs now() {
-    return std::chrono::duration_cast<std::chrono::milliseconds> (std::chrono::steady_clock::now().time_since_epoch()).count();
+    return chrono::duration_cast<chrono::milliseconds> (chrono::steady_clock::now().time_since_epoch()).count();
 }
 
-inline int64_t parseInt64(const std::string &str) {
+inline int64_t parseInt64(const string &str) {
     char* end_ptr;
-    long result = std::strtol(str.c_str(), &end_ptr, 10);
+    long result = strtol(str.c_str(), &end_ptr, 10);
 
     // Check for errors
     if (end_ptr == str.c_str()) {
-        std::cerr << "Error: No digits were found (conversion could not be performed)" << std::endl;
+        cerr << "Error: No digits were found (conversion could not be performed)" << endl;
     } else if (*end_ptr != '\0') {
-        std::cerr << "Error: Partial conversion. Remaining string: " << end_ptr << std::endl;
+        cerr << "Error: Partial conversion. Remaining string: " << end_ptr << endl;
         // The 'result' variable still contains the successfully parsed integer portion (12345 in this case)
     } else {
-        std::cout << "Successfully parsed integer: " << result << std::endl;
+        cout << "Successfully parsed integer: " << result << endl;
     }
 
     return result;
@@ -57,7 +59,7 @@ public:
     
     inline MemberFunctionProxy() { };
     inline MemberFunctionProxy(Func func_): func(func_) { };
-    inline R operator()(T &obj, Args ...args) { (obj.*func)(std::forward<Args>(args)...); }
+    inline R operator()(T &obj, Args ...args) { (obj.*func)(forward<Args>(args)...); }
 private:
     Func func;
 };
@@ -68,15 +70,15 @@ namespace alette {
 
 class UciOption {
 public:
-    using OnUpdate = std::function<void(const UciOption&)>;
-    using OptionValues = std::set<std::string>;
+    using OnUpdate = function<void(const UciOption&)>;
+    using OptionValues = set<string>;
 
     UciOption(OnUpdate = nullptr); // button
     explicit UciOption(bool defaultValue_, OnUpdate = nullptr); // check
-    explicit UciOption(const std::string &defaultValue_, OnUpdate = nullptr); // string
+    explicit UciOption(const string &defaultValue_, OnUpdate = nullptr); // string
     explicit UciOption(const char *defaultValue_, OnUpdate = nullptr); // string
     explicit UciOption(int defaultValue_, int min_, int max_, OnUpdate = nullptr); // spin
-    explicit UciOption(const std::string &defaultValue_, const OptionValues &allowedValues_, OnUpdate = nullptr); // combo
+    explicit UciOption(const string &defaultValue_, const OptionValues &allowedValues_, OnUpdate = nullptr); // combo
 
     inline bool isButton() const { return type == "button"; }
     inline bool isCheck() const { return type == "check"; }
@@ -88,7 +90,7 @@ public:
         assert(type == "spin");
         return parseInt64(value);
     }
-    inline operator std::string() const {
+    inline operator string() const {
         assert(type != "button");
         return value;
     }
@@ -99,16 +101,16 @@ public:
         return !value.empty();
     }
 
-    UciOption& operator=(const std::string& v);
-    friend std::ostream &operator<<(std::ostream &, UciOption const &);
+    UciOption& operator=(const string& v);
+    friend ostream &operator<<(ostream &, UciOption const &);
 
 private:
-    std::string type; // button, check, string, spin, combo
-    std::string defaultValue;
-    std::string value;
+    string type; // button, check, string, spin, combo
+    string defaultValue;
+    string value;
     int min;
     int max;
-    std::set<std::string> allowedValues;
+    set<string> allowedValues;
     OnUpdate onUpdate;
 };
 
@@ -796,8 +798,8 @@ public:
     Position& operator=(const Position &other);
 
     void reset();
-    bool setFromFEN(const std::string &fen);
-    std::string fen() const;
+    bool setFromFEN(const string &fen);
+    string fen() const;
     
     inline void doMove(Move m) { getSideToMove() == WHITE ? doMove<WHITE>(m) : doMove<BLACK>(m); }
     template<Side Me> inline void doMove(Move m);
@@ -884,7 +886,7 @@ public:
     
     bool see(Move m, int threshold) const ;
 
-    std::string debugHistory();
+    string debugHistory();
 
 private:
     void setCastlingRights(CastlingRight cr);
@@ -916,7 +918,7 @@ private:
     State history[MAX_HISTORY];
 };
 
-std::ostream& operator<<(std::ostream& os, const Position& pos);
+ostream& operator<<(ostream& os, const Position& pos);
 
 inline Bitboard Position::getAttackers(Square sq, Bitboard occupied) const {
     return ((pawnAttacks(BLACK, sq) & getPiecesBB(WHITE, PAWN))
@@ -934,7 +936,7 @@ inline bool Position::isRepetitionDraw() const {
         return false;
 
     int reps = 0;
-    //State *start = std::max(history + 2, state - getFiftyMoveRule());
+    //State *start = max(history + 2, state - getFiftyMoveRule());
     const State *historyStart = history+2;
     const State *fiftyMoveStart = state - getFiftyMoveRule();
     const State *start = fiftyMoveStart > historyStart ? fiftyMoveStart : historyStart;
@@ -1203,7 +1205,7 @@ public:
     inline const_iterator end() const { return &elements[count]; }
 
     fixed_vector() noexcept : count(0) {}
-    inline fixed_vector(std::initializer_list<T> il) {copy(il.begin(), il.end(), begin());count = il.end() - il.begin();}
+    inline fixed_vector(initializer_list<T> il) {copy(il.begin(), il.end(), begin());count = il.end() - il.begin();}
     inline fixed_vector(fixed_vector const &ml) = default;
     inline fixed_vector(fixed_vector&&)=default;
     inline fixed_vector& operator=(fixed_vector const &ml)=default;
@@ -1221,24 +1223,24 @@ public:
     inline SizeT size() const {return count;}
     inline void resize(SizeT s) {assert(s <= count); count = s;} // only resize to smaller count
     inline bool empty() const {return count==0;}
-    inline bool contains(const T &e) { return std::find(begin(), end(), e) != end(); }
+    inline bool contains(const T &e) { return find(begin(), end(), e) != end(); }
     inline SizeT capacity() const {return N;}
     inline iterator erase (const_iterator _pos) {
         iterator pos = begin() + (_pos - begin());
-        std::copy(pos+1, end(), pos);count--;
+        copy(pos+1, end(), pos);count--;
         return pos;
     }
     inline iterator erase (const_iterator _first, const_iterator _last) {
         iterator first = begin() + (_first - begin());
         iterator last = begin() + (_last - begin());
-        std::copy(last, end(), first);
+        copy(last, end(), first);
         this->count -= last-first;return first;
     }
     
     inline iterator insert(const_iterator _first, const_iterator _last) {
-        assert(std::distance(_first, _last) + count <= N);
-        std::copy(_first, _last, end());
-        count += std::distance(_first, _last);
+        assert(distance(_first, _last) + count <= N);
+        copy(_first, _last, end());
+        count += distance(_first, _last);
         return end();
     }
 
@@ -1256,7 +1258,7 @@ public:
 
     template<typename... Args> inline void emplace_back(Args&&... args) {
         assert(count < N);
-        new(&elements[count++]) T(std::forward<Args>(args)...);
+        new(&elements[count++]) T(forward<Args>(args)...);
     }
 };
 
@@ -1266,7 +1268,7 @@ namespace alette {
 
 using MoveList = fixed_vector<Move, MAX_MOVE, uint8_t>;
 
-std::ostream& operator<<(std::ostream& os, const MoveList& pos);
+ostream& operator<<(ostream& os, const MoveList& pos);
 
 enum MoveGenType {
     QUIET_MOVES = 1,
@@ -1719,7 +1721,7 @@ private:
     MoveScore history[NB_SIDE][NB_SQUARE*NB_SQUARE];
 
     inline MoveScore historyBonus(int depth) {
-        return std::min(1536, 8*depth*depth);
+        return min(1536, 8*depth*depth);
     }
 
     inline void updateKiller(Move move, int ply) {
@@ -1738,7 +1740,7 @@ private:
     }
 
     inline void updateHistoryEntry(MoveScore &entry, MoveScore bonus) {
-        entry += bonus - entry * std::abs(bonus) / 8192;
+        entry += bonus - entry * abs(bonus) / 8192;
     }
 };
 
@@ -1830,7 +1832,7 @@ constexpr size_t TT_ENTRIES_PER_BUCKET = TT_CACHE_LINE_SIZE / sizeof(TTEntry);
 
 class TranspositionTable {
 public:
-    using TTResult = std::tuple<bool, TTEntry *>;
+    using TTResult = tuple<bool, TTEntry *>;
 
     TranspositionTable(size_t defaultSize = TT_DEFAULT_SIZE);
     ~TranspositionTable();
@@ -1865,240 +1867,6 @@ extern TranspositionTable tt;
 
 } /* namespace alette */
 
-namespace alette {
-
-constexpr MoveScore PieceThreatenedValue[NB_PIECE_TYPE] = {
-    0, 0, 15000, 15000, 25000, 50000, 0
-};
-
-struct ScoredMove {
-    ScoredMove() { };
-
-    inline ScoredMove(Move move_, MoveScore score_) 
-    : score(score_), move(move_) { }
-
-    MoveScore score;
-    Move move;
-};
-
-using ScoredMoveList = fixed_vector<ScoredMove, MAX_MOVE, uint8_t>;
-
-enum MovePickerType {
-    MAIN,
-    QUIESCENCE
-};
-
-class MovePicker {
-public:
-    MovePicker(): pos(nullptr), moveHistory(nullptr) { }
-    MovePicker(const Position &pos_, Move ttMove_ = MOVE_NONE)
-    : pos(&pos_),  moveHistory(nullptr), ttMove(ttMove_), refutations{}
-    { }
-
-    MovePicker(const Position &pos_, Move ttMove_, const MoveHistory* moveHistory_, int ply_)
-    : pos(&pos_), moveHistory(moveHistory_), ttMove(ttMove_),
-      refutations{moveHistory->getKiller<0>(ply_), moveHistory->getKiller<1>(ply_), moveHistory->getCounter(pos_)}
-    {
-        assert(refutations[0] != refutations[1] || refutations[0] == MOVE_NONE);
-    }
-
-    template<MovePickerType Type, Side Me, typename Handler>
-    inline bool enumerate(const Handler &handler);
-
-    template<MovePickerType Type, typename Handler>
-    inline bool enumerate(const Handler &handler) { return pos->getSideToMove() == WHITE ? enumerate<Type, WHITE, Handler>(handler) : enumerate<Type, BLACK, Handler>(handler); }
-
-private:
-    const Position* const pos;
-    const MoveHistory* const moveHistory;
-    Move ttMove;
-    Move refutations[3];
-
-    template<Side Me> inline MoveScore scoreEvasion(Move m);
-    template<Side Me> inline MoveScore scoreTactical(Move m);
-    template<Side Me> inline MoveScore scoreQuiet(Move m);
-};
-
-template<MovePickerType Type, Side Me, typename Handler>
-bool MovePicker::enumerate(const Handler &handler) {
-    assert(pos != nullptr);
-    assert(pos->getSideToMove() == Me);
-    
-    bool skipQuiets = false;
-
-    // TT Move
-    if (pos->isLegal<Me>(ttMove)) {
-        CALL_HANDLER(ttMove, skipQuiets);
-    }
-    
-    ScoredMoveList moves;
-    ScoredMove *current, *endBadTacticals, *beginQuiets, *endBadQuiets;
-
-    auto compare = [](const ScoredMove& a, const ScoredMove& b) { return a.score > b.score; };
-
-    // Evasions
-    if (pos->inCheck()) {
-        enumerateLegalMoves<Me, ALL_MOVES>(*pos, [&](Move m) {
-            if (m == ttMove) return true; // continue;
-
-            ScoredMove newMove = ScoredMove(m, scoreEvasion<Me>(m));
-            moves.insert_sorted(newMove, compare);
-            
-            return true;
-        });
-
-        for (auto m : moves) {
-            CALL_HANDLER(m.move, skipQuiets);
-        }
-
-        return true;
-    }
-
-    // Tacticals
-    enumerateLegalMoves<Me, TACTICAL_MOVES>(*pos, [&](Move m) {
-        if (m == ttMove) return true; // continue;
-
-        ScoredMove newMove = ScoredMove(m, scoreTactical<Me>(m));
-        moves.insert_sorted(newMove, compare);
-
-        return true;
-    });
-
-    for (current = endBadTacticals = moves.begin(); current != moves.end(); current++) {
-        if constexpr(Type == MAIN) { // For quiescence prunning of bad captures is done in search
-            if (!pos->see(current->move, -50)) { // Allow Bishop takes Knight
-                *endBadTacticals++ = *current;
-                continue;
-            }
-        }
-
-        CALL_HANDLER(current->move, skipQuiets);
-    }
-
-    // Stop here for Quiescence
-    if constexpr(Type == QUIESCENCE) return true;
-
-    if (moveHistory != nullptr) [[likely]] {
-        // Killer 1
-        if (refutations[0] != ttMove && !pos->isTactical(refutations[0]) && pos->isLegal<Me>(refutations[0])) {
-            CALL_HANDLER(refutations[0], skipQuiets);
-        }
-
-        // Killer 2
-        if (refutations[1] != ttMove && !pos->isTactical(refutations[1]) && pos->isLegal<Me>(refutations[1])) {
-            CALL_HANDLER(refutations[1], skipQuiets);
-        }
-
-        // Counter
-        if (refutations[2] != ttMove && !pos->isTactical(refutations[2]) && refutations[2] != refutations[0] && refutations[2] != refutations[1] && pos->isLegal<Me>(refutations[2])) {
-            CALL_HANDLER(refutations[2], skipQuiets);
-        }
-    }
-
-    // Quiets
-    moves.resize(endBadTacticals - moves.begin()); // Keep only bad tacticals
-    beginQuiets = endBadTacticals;
-
-    enumerateLegalMoves<Me, QUIET_MOVES>(*pos, [&](Move m) {
-        if (m == ttMove) return true; // continue;
-        if (refutations[0] == m || refutations[1] == m || refutations[2] == m) return true; // continue
-
-        ScoredMove newMove = ScoredMove(m, scoreQuiet<Me>(m));
-        moves.insert_sorted(newMove, compare);
-        
-        return true;
-    });
-
-    // Good quiets
-    for (current = endBadQuiets = beginQuiets; current != moves.end() && !skipQuiets; current++) {
-        if (current->score < -4000) {
-            *endBadQuiets++ = *current;
-            continue;
-        }
-
-        CALL_HANDLER(current->move, skipQuiets);
-    }
-
-    // Bad tacticals
-    for (current = moves.begin(); current != endBadTacticals; current++) {
-        CALL_HANDLER(current->move, skipQuiets);
-    }
-
-    // Bad quiets
-    for (current = beginQuiets; current != endBadQuiets && !skipQuiets; current++) {
-        CALL_HANDLER(current->move, skipQuiets);
-    }
-
-    return true;
-}
-
-template<Side Me>
-MoveScore MovePicker::scoreEvasion(Move m) {
-    if (pos->isTactical(m)) {
-        return scoreTactical<Me>(m) + 1000000;
-    } else {
-        if (moveHistory != nullptr) [[likely]]
-            return moveHistory->getHistory<Me>(m);
-    }
-
-    return 0;
-}
-
-template<Side Me>
-MoveScore MovePicker::scoreTactical(Move m) {
-    return PieceValue<MG>(pos->getPieceAt(moveTo(m))) - (int)pieceType(pos->getPieceAt(moveFrom(m))); // MVV-LVA
-}
-
-template<Side Me>
-MoveScore MovePicker::scoreQuiet(Move m) {
-    assert(movePromotionType(m) != QUEEN);
-
-    Square from = moveFrom(m), to = moveTo(m);
-    PieceType pt = pieceType(pos->getPieceAt(from));
-    MoveScore score = NB_PIECE_TYPE-(int)pt;
-
-    if (moveType(m) == PROMOTION) [[unlikely]]
-        return -10000;
-
-    Bitboard threatened = pos->threatsFor(pt);
-    score += ((threatened & from) && !(threatened & to)) * PieceThreatenedValue[pt];
-
-    if (moveHistory != nullptr) [[likely]]
-        score += moveHistory->getHistory<Me>(m);
-
-    // TODO: refactor this!
-    switch (pt) {
-        case PAWN:
-            if (pawnAttacks<Me>(bb(to)) & pos->getPiecesBB(~Me, KING)) {
-                score += 10000;
-            }
-            break;
-        case KNIGHT:
-            if (attacks<KNIGHT>(to, pos->getPiecesBB()) & pos->getPiecesBB(~Me, KING)) {
-                score += 10000;
-            }
-            break;
-        case BISHOP:
-            if (attacks<BISHOP>(to, pos->getPiecesBB()) & pos->getPiecesBB(~Me, KING)) {
-                score += 10000;
-            }
-        case ROOK:
-            if (attacks<ROOK>(to, pos->getPiecesBB()) & pos->getPiecesBB(~Me, KING)) {
-                score += 10000;
-            }
-        case QUEEN:
-            if (attacks<QUEEN>(to, pos->getPiecesBB()) & pos->getPiecesBB(~Me, KING)) {
-                score += 10000;
-            }
-        default:
-            break;
-    }
-
-    return score;
-}
-
-}
-
 #include <atomic>
 #include <thread>
 
@@ -2116,6 +1884,14 @@ struct SearchLimits {
 struct SearchData {
     SearchData(const Position& pos_, const SearchLimits& limits_)
     : position(pos_), limits(limits_), nbNodes(0) {
+        MoveList legalMoves;
+        generateLegalMoves(position, legalMoves);
+
+        for (Move move : legalMoves) {
+            if (limits.searchMoves.empty() || limits.searchMoves.contains(move))
+                rootMoves.push_back(move);
+        }
+
         start();
     }
 
@@ -2145,6 +1921,7 @@ struct SearchData {
 
     Position position;
     SearchLimits limits;
+    MoveList rootMoves;
     size_t nbNodes;
 
     TimeMs startTime;
@@ -2155,13 +1932,20 @@ struct SearchData {
     MoveHistory moveHistory;
 };
 
+struct SearchResult {
+    Move move;
+    Score score;
+    Bound bound;
+};
+
 struct SearchEvent {
-    SearchEvent(int depth_, const Move move_, Score bestScore_, size_t nbNode_, TimeMs elapsed_, size_t hashfull_): 
-        depth(depth_), bestMove(move_), bestScore(bestScore_), nbNodes(nbNode_), elapsed(elapsed_), hashfull(hashfull_) { }
+    SearchEvent(int depth_, const Move move_, Score bestScore_, Bound bound_, size_t nbNode_, TimeMs elapsed_, size_t hashfull_):
+        depth(depth_), bestMove(move_), bestScore(bestScore_), bound(bound_), nbNodes(nbNode_), elapsed(elapsed_), hashfull(hashfull_) { }
 
     int depth;
     const Move bestMove;
     Score bestScore;
+    Bound bound;
     size_t nbNodes;
     TimeMs elapsed;
     size_t hashfull;
@@ -2177,7 +1961,7 @@ enum class NodeType {
 class Engine {
 public:    
     Engine() {
-        std::thread th([&] {
+        thread th([&] {
             for (;;){
                 if (!searching)
                     searching.wait(false);
@@ -2198,7 +1982,7 @@ public:
     void stop();
     void waitForSearchFinish();
     inline bool isSearching() { return searching; }
-    inline bool searchAborted() { return !searching.load(std::memory_order::relaxed); }
+    inline bool searchAborted() { return !searching.load(memory_order::relaxed); }
     inline void setHashSize(size_t size) { tt.resize(size); }
     inline void newGame() { tt.clear(); }
 
@@ -2207,13 +1991,14 @@ protected:
     virtual void onSearchFinish(const SearchEvent &event) = 0;
 
 private:
-    std::unique_ptr<SearchData> sd;
+    unique_ptr<SearchData> sd;
     Position rootPosition;
-    std::atomic_bool searching = false;
+    atomic_bool searching = false;
 
     inline void idSearch() { rootPosition.getSideToMove() == WHITE ? idSearch<WHITE>() : idSearch<BLACK>(); }
     template<Side Me> void idSearch();
 
+    template<Side Me> SearchResult bnsSearch(Score alpha, Score beta, int depth, Move previousBestMove, Score previousBestScore);
     template<Side Me, NodeType NT> Score pvSearch(Score alpha, Score beta, int depth, int ply, bool cutNode);
 
     template<Side Me, NodeType NT> Score qSearch(Score alpha, Score beta, int depth, int ply);
@@ -2225,7 +2010,7 @@ private:
 
 namespace alette {
 
-typedef std::ostream& (*Manipulator) (std::ostream&);
+typedef ostream& (*Manipulator) (ostream&);
 
 // Used to log stdin & stdout to a file for debugging
 class Console {
@@ -2235,29 +2020,29 @@ public:
     ~Console();
     Console &operator=(const Console &) = delete;
 
-    void setLogFile(const std::string &filename);
-    std::istream& getline(std::string& str);
+    void setLogFile(const string &filename);
+    istream& getline(string& str);
 
     template <class T> friend Console& operator<<(Console& console, const T& x);
     friend Console& operator<<(Console& console, Manipulator manip);
 private:
     template <class T> Console &log(const T& x, bool isInput = false);
 
-    std::stringstream buffer;
-    std::ofstream *file;
+    stringstream buffer;
+    ofstream *file;
 };
 
 extern Console console;
 
 inline Console& operator<<(Console& console, Manipulator x) {
-    std::cout << x;
+    cout << x;
     console.log(x);
     return console;
 }
 
 template <class T>
 inline Console& operator<<(Console& console, const T& x) { 
-    std::cout << x;
+    cout << x;
     console.log(x);
     return console;
 }
@@ -2266,14 +2051,14 @@ template <class T> Console& Console::log(const T& x, bool isInput) {
     if (file != nullptr) {
         if (buffer.rdbuf()->in_avail() == 0) {
             auto now = time(nullptr);
-            buffer << "[" << std::put_time(std::localtime(&now), "%F %T") << "] " << (isInput ? "<< " : ">> ");
+            buffer << "[" << put_time(localtime(&now), "%F %T") << "] " << (isInput ? "<< " : ">> ");
         }
         buffer << x;
 
         if (buffer.str().ends_with('\n')) {
             (*file) << buffer.str();
             file->flush();
-            buffer.str(std::string()); // clear buffer
+            buffer.str(string()); // clear buffer
         }
         
     }
@@ -2293,46 +2078,46 @@ public:
     ~Uci() = default;
     void loop(int argc, char* argv[]);
 
-    Move parseMove(std::string str) const;
+    Move parseMove(string str) const;
 
-    static Square parseSquare(std::string str);
-    static std::string formatSquare(Square sq);
-    static std::string formatMove(Move m);
-    static std::string formatScore(Score s);
+    static Square parseSquare(string str);
+    static string formatSquare(Square sq);
+    static string formatMove(Move m);
+    static string formatScore(Score s, Bound bound);
     
 private:
-    typedef bool (Uci::*UciCommandHandler)(std::istringstream& is);
+    typedef bool (Uci::*UciCommandHandler)(istringstream& is);
     struct CaseInsensitiveComparator {
-        bool operator() (std::string_view s1, std::string_view s2) const {
-            return std::lexicographical_compare(s1.begin(), s1.end(), s2.begin(), s2.end(), [](char c1, char c2) { 
+        bool operator() (string_view s1, string_view s2) const {
+            return lexicographical_compare(s1.begin(), s1.end(), s2.begin(), s2.end(), [](char c1, char c2) { 
                 return tolower(c1) < tolower(c2);
             });
         }
     };
 
     struct OptionEntry {
-        std::string_view name;
+        string_view name;
         UciOption option;
     };
 
-    std::array<OptionEntry, 3> options;
-    std::map<std::string, UciCommandHandler> commands;
+    array<OptionEntry, 3> options;
+    map<string, UciCommandHandler> commands;
     UciEngine engine;
 
-    bool cmdUci(std::istringstream& is);
-    bool cmdIsReady(std::istringstream& is);
-    bool cmdUciNewGame(std::istringstream& is);
-    bool cmdSetOption(std::istringstream& is);
-    bool cmdPosition(std::istringstream& is);
-    bool cmdGo(std::istringstream& is);
-    bool cmdStop(std::istringstream& is);
-    bool cmdQuit(std::istringstream& is);
+    bool cmdUci(istringstream& is);
+    bool cmdIsReady(istringstream& is);
+    bool cmdUciNewGame(istringstream& is);
+    bool cmdSetOption(istringstream& is);
+    bool cmdPosition(istringstream& is);
+    bool cmdGo(istringstream& is);
+    bool cmdStop(istringstream& is);
+    bool cmdQuit(istringstream& is);
 
-    bool cmdDebug(std::istringstream& is);
-    bool cmdEval(std::istringstream& is);
-    bool cmdPerft(std::istringstream& is);
-    bool cmdTest(std::istringstream& is);
-    bool cmdBench(std::istringstream& is);
+    bool cmdDebug(istringstream& is);
+    bool cmdEval(istringstream& is);
+    bool cmdPerft(istringstream& is);
+    bool cmdTest(istringstream& is);
+    bool cmdBench(istringstream& is);
 };
 
 } /* namespace alette */
@@ -2370,20 +2155,20 @@ UciOption::UciOption(bool defaultValue_, OnUpdate onUpdate_) : type("check"), on
     defaultValue = value = (defaultValue_ ? "true" : "false");
 }
 
-UciOption::UciOption(const std::string &defaultValue_, OnUpdate onUpdate_) : type("string"), defaultValue(defaultValue_), value(defaultValue_), onUpdate(onUpdate_) { }
+UciOption::UciOption(const string &defaultValue_, OnUpdate onUpdate_) : type("string"), defaultValue(defaultValue_), value(defaultValue_), onUpdate(onUpdate_) { }
 UciOption::UciOption(const char *defaultValue_, OnUpdate onUpdate_) : type("string"), defaultValue(defaultValue_), value(defaultValue_), onUpdate(onUpdate_) { }
 
 UciOption::UciOption(int defaultValue_, int min_, int max_, OnUpdate onUpdate_) : type("spin"), min(min_), max(max_), onUpdate(onUpdate_)
 { 
-    defaultValue = value = std::to_string(defaultValue_);
+    defaultValue = value = to_string(defaultValue_);
 }
 
-UciOption::UciOption(const std::string &defaultValue_, const OptionValues &allowedValues_, OnUpdate onUpdate_) : defaultValue(defaultValue_), value(defaultValue_), allowedValues(allowedValues_), onUpdate(onUpdate_)
+UciOption::UciOption(const string &defaultValue_, const OptionValues &allowedValues_, OnUpdate onUpdate_) : defaultValue(defaultValue_), value(defaultValue_), allowedValues(allowedValues_), onUpdate(onUpdate_)
 {
     assert(allowedValues.count(value) == 1);
 }
 
-std::ostream &operator<<(std::ostream &s, const UciOption &option) {
+ostream &operator<<(ostream &s, const UciOption &option) {
     if (option.isButton()) {
         s << "type button";
     } else if (option.isCheck()) {
@@ -2402,7 +2187,7 @@ std::ostream &operator<<(std::ostream &s, const UciOption &option) {
     return s;
 }
 
-UciOption& UciOption::operator=(const std::string& newValue)
+UciOption& UciOption::operator=(const string& newValue)
 {
     if (!isButton() && newValue.empty()) return *this;
     if (isCheck() && newValue != "true" && newValue != "false") return *this;
@@ -2429,7 +2214,7 @@ namespace Zobrist {
 
 namespace alette {
 
-const std::string PIECE_TO_CHAR(" PNBRQK  pnbrqk");
+const string PIECE_TO_CHAR(" PNBRQK  pnbrqk");
 
 char pieceToChar(Piece p) {
     assert(p>= NO_PIECE && p<= NB_PIECE);
@@ -2443,22 +2228,24 @@ Position::Position() {
     setFromFEN(STARTPOS_FEN);
 }
 
+#include <cstring>
+
 Position::Position(const Position &other) {
-    std::memcpy(pieces, other.pieces, sizeof(pieces));
-    std::memcpy(sideBB, other.sideBB, sizeof(sideBB));
-    std::memcpy(piecesBB, other.piecesBB, sizeof(piecesBB));
+    memcpy(pieces, other.pieces, sizeof(pieces));
+    memcpy(sideBB, other.sideBB, sizeof(sideBB));
+    memcpy(piecesBB, other.piecesBB, sizeof(piecesBB));
     sideToMove = other.sideToMove;
-    std::memcpy(history, other.history, sizeof(history));
+    memcpy(history, other.history, sizeof(history));
     state = history + (other.state - other.history);
     this->state = this->history + (other.state - other.history);
 }
 
 Position& Position::operator=(const Position &other) {
-    std::memcpy(pieces, other.pieces, sizeof(pieces));
-    std::memcpy(sideBB, other.sideBB, sizeof(sideBB));
-    std::memcpy(piecesBB, other.piecesBB, sizeof(piecesBB));
+    memcpy(pieces, other.pieces, sizeof(pieces));
+    memcpy(sideBB, other.sideBB, sizeof(sideBB));
+    memcpy(piecesBB, other.piecesBB, sizeof(piecesBB));
     sideToMove = other.sideToMove;
-    std::memcpy(history, other.history, sizeof(history));
+    memcpy(history, other.history, sizeof(history));
     state = history + (other.state - other.history);
     this->state = this->history + (other.state - other.history);
 
@@ -2493,8 +2280,8 @@ void Position::setCastlingRights(CastlingRight cr) {
     }
 }
 
-std::string Position::fen() const {
-    std::ostringstream ss;
+string Position::fen() const {
+    ostringstream ss;
 
     for (int r = RANK_8; r >= RANK_1; --r) {
         for (int f = FILE_A; f <= FILE_H; ++f) {
@@ -2528,14 +2315,14 @@ std::string Position::fen() const {
     return ss.str();
 }
 
-bool Position::setFromFEN(const std::string &fen) {
+bool Position::setFromFEN(const string &fen) {
     reset();
 
-    std::istringstream parser(fen);
-    std::string token;
+    istringstream parser(fen);
+    string token;
 
     // Pieces
-    parser >> std::skipws >> token;
+    parser >> skipws >> token;
     int f=0, r=7;
     for(auto c : token) {
         if (c == '/') {
@@ -2557,7 +2344,7 @@ bool Position::setFromFEN(const std::string &fen) {
     }
 
     // Side to Move
-    parser >> std::skipws >> token;
+    parser >> skipws >> token;
     if (token[0] != 'w' && token[0] != 'b') {
         reset();
         return false;
@@ -2565,7 +2352,7 @@ bool Position::setFromFEN(const std::string &fen) {
     sideToMove = ((token[0] == 'w') ? WHITE : BLACK);
 
     // Castling
-    parser >> std::skipws >> token;
+    parser >> skipws >> token;
     for(auto c : token) {
         if (c == 'K') setCastlingRights(WHITE_KING_SIDE);
         else if (c == 'Q') setCastlingRights(WHITE_QUEEN_SIDE);
@@ -2579,7 +2366,7 @@ bool Position::setFromFEN(const std::string &fen) {
     }
 
     // En passant
-    parser >> std::skipws >> token;
+    parser >> skipws >> token;
     state->epSquare = Uci::parseSquare(token);
     if (state->epSquare != SQ_NONE && !isValidSq(state->epSquare)) {
         reset();
@@ -2594,15 +2381,15 @@ bool Position::setFromFEN(const std::string &fen) {
     }
 
     // Rule 50 half move
-    parser >> std::skipws >> state->fiftyMoveRule;
+    parser >> skipws >> state->fiftyMoveRule;
     if (state->fiftyMoveRule < 0) {
         reset();
         return false;
     }
 
     // Full move
-    parser >> std::skipws >> state->halfMoves;
-    state->halfMoves = std::max(2 * (state->halfMoves - 1), 0) + (sideToMove == BLACK);
+    parser >> skipws >> state->halfMoves;
+    state->halfMoves = max(2 * (state->halfMoves - 1), 0) + (sideToMove == BLACK);
     if (state->halfMoves < 0) {
         reset();
         return false;
@@ -2616,38 +2403,38 @@ bool Position::setFromFEN(const std::string &fen) {
     return true;
 }
 
-std::ostream& operator<<(std::ostream& os, const Position& pos) {
-    os << std::endl << " +---+---+---+---+---+---+---+---+" << std::endl;
+ostream& operator<<(ostream& os, const Position& pos) {
+    os << endl << " +---+---+---+---+---+---+---+---+" << endl;
 
     for (int r = RANK_8; r >= RANK_1; --r) {
         for (int f = FILE_A; f <= FILE_H; ++f)
             os << " | " << pieceToChar(pos.getPieceAt(square(File(f), Rank(r))));
 
-        os << " | " << (1 + r) << std::endl << " +---+---+---+---+---+---+---+---+" << std::endl;
+        os << " | " << (1 + r) << endl << " +---+---+---+---+---+---+---+---+" << endl;
     }
 
-    os << "   a   b   c   d   e   f   g   h" << std::endl << std::endl;
-    os << "Side to move: " << (pos.getSideToMove() == WHITE ? "White" : "Black") << std::endl;
-    os << "FEN: " << pos.fen() << std::endl;
-    os << "Hash: " << pos.computeHash() << std::endl;
+    os << "   a   b   c   d   e   f   g   h" << endl << endl;
+    os << "Side to move: " << (pos.getSideToMove() == WHITE ? "White" : "Black") << endl;
+    os << "FEN: " << pos.fen() << endl;
+    os << "Hash: " << pos.computeHash() << endl;
     os << "Checkers:";
     Bitboard checkers = pos.checkers(); 
     bitscan_loop(checkers) {
         Square sq = bitscan(checkers);
         os << " " << Uci::formatSquare(sq);
     }
-    os << std::endl;
+    os << endl;
 
     if (pos.isFiftyMoveDraw())
-        os << "[Draw by fifty move rule]" << std::endl;
+        os << "[Draw by fifty move rule]" << endl;
     if (pos.isRepetitionDraw())
-        os << "[Draw by 3-fold repetition]" << std::endl;
+        os << "[Draw by 3-fold repetition]" << endl;
 
     return os;
 }
 
-std::string Position::debugHistory() {
-    std::stringstream ss;
+string Position::debugHistory() {
+    stringstream ss;
 
     assert(this->state - this->history < MAX_HISTORY && this->state - this->history >= 0);
 
@@ -3297,7 +3084,7 @@ template Score evaluate<BLACK>(const Position &pos);
 
 namespace alette {
 
-std::ostream& operator<<(std::ostream& os, const MoveList& moves) {
+ostream& operator<<(ostream& os, const MoveList& moves) {
     bool first = true;
 
     for(Move m : moves) {
@@ -3341,10 +3128,10 @@ void TranspositionTable::resize(size_t size){
     nbBuckets = size / sizeof(TTBucket);
 
     if (nbBuckets > 0) {
-        buckets = new (std::nothrow) TTBucket[nbBuckets];
+        buckets = new (nothrow) TTBucket[nbBuckets];
         if (!buckets) {
-            std::cerr << "failed to allocate memory for transposition table" << std::endl;
-            std::terminate(); 
+            cerr << "failed to allocate memory for transposition table" << endl;
+            terminate(); 
         }
     }
 
@@ -3352,7 +3139,7 @@ void TranspositionTable::resize(size_t size){
 }
 
 void TranspositionTable::clear() {
-    std::memset(buckets, 0, nbBuckets * sizeof(TTBucket));
+    memset(buckets, 0, nbBuckets * sizeof(TTBucket));
     age = 0;
 }
 
@@ -3374,7 +3161,7 @@ size_t TranspositionTable::usage() const {
     return 1000 * count / (sampleSize * TT_ENTRIES_PER_BUCKET);
 }
 
-std::tuple<bool, TTEntry *> TranspositionTable::get(uint64_t hash) {
+tuple<bool, TTEntry *> TranspositionTable::get(uint64_t hash) {
     TTBucket *bucket = &buckets[index(hash)];
 
     for (TTEntry *entry = bucket->begin(); entry < bucket->end(); entry++) {
@@ -3414,23 +3201,14 @@ void TranspositionTable::set(TTEntry *tte, uint64_t hash, int depth, int ply, Bo
     }
 }
 
-} /* namespace alette */
-
-
-namespace alette {
-
-} /* namespace alette */
 #include <thread>
-#include <cmath>
-
-namespace alette {
 
 void SearchData::initAllocatedTime() {
     int64_t moves = limits.movesToGo > 0 ? limits.movesToGo + 5 : 30;
     Side stm = position.getSideToMove();
 
     hardTimeLimit = 0.49 * limits.timeLeft[stm];
-    softTimeLimit = std::min<TimeMs>(hardTimeLimit, limits.timeLeft[stm] / moves + 0.9 * limits.increment[stm]);
+    softTimeLimit = min<TimeMs>(hardTimeLimit, limits.timeLeft[stm] / moves + 0.9 * limits.increment[stm]);
 }
 
 void Engine::waitForSearchFinish() {
@@ -3441,7 +3219,7 @@ void Engine::waitForSearchFinish() {
 void Engine::search(const SearchLimits &limits) {
     if (searching) return;
 
-    sd = std::make_unique<SearchData>(position(), limits);
+    sd = make_unique<SearchData>(position(), limits);
     searching = true;
     tt.newSearch();
 
@@ -3456,8 +3234,10 @@ void Engine::stop() {
 template<Side Me>
 void Engine::idSearch() {
     Score bestScore;
+    Bound bestBound = BOUND_EXACT;
     int depth = 1, searchDepth, completedDepth = 0;
-    Move bestMove;
+    Move bestMove, previousBestMove = MOVE_NONE;
+    Score previousBestScore = 0;
 
     do{
         Score alpha = -SCORE_INFINITE, beta = SCORE_INFINITE;
@@ -3467,27 +3247,30 @@ void Engine::idSearch() {
 
         // Aspiration window
         if (depth > 4) {
-            delta = 16 + std::abs(bestScore)/100;
-            alpha = std::max(-SCORE_INFINITE, bestScore - delta);
-            beta  = std::min( SCORE_INFINITE, bestScore + delta);
+            delta = 16 + abs(bestScore)/100;
+            alpha = max(-SCORE_INFINITE, bestScore - delta);
+            beta  = min( SCORE_INFINITE, bestScore + delta);
         }
 
         do {
             if (alpha < -1000) alpha = -SCORE_INFINITE;
             if (beta > 1000) beta = SCORE_INFINITE;
-            //std::cout << "  depth=" << searchDepth << " d=" << delta << std::endl;
-            score = pvSearch<Me, NodeType::Root>(alpha, beta, searchDepth, 0, false);
+            //cout << "  depth=" << searchDepth << " d=" << delta << endl;
+            SearchResult result = bnsSearch<Me>(alpha, beta, searchDepth, previousBestMove, previousBestScore);
+            score = result.score;
+            bestMove = result.move;
+            bestBound = result.bound;
 
-            if (score <= alpha) { // Fail low
-                //std::cout << "  Fail Low: a=" << alpha << " b=" << beta << " score=" << score << std::endl;
+            if ((result.bound == BOUND_UPPER || result.bound == BOUND_EXACT) && score <= alpha) { // Fail low
+                //cout << "  Fail Low: a=" << alpha << " b=" << beta << " score=" << score << endl;
                 beta = (alpha + beta) / 2;
-                alpha = std::max(score - delta, -SCORE_INFINITE);
+                alpha = max(score - delta, -SCORE_INFINITE);
                 searchDepth = depth;
-            } else if (score >= beta) { // Fail high
-                //std::cout << "  Fail High: a=" << alpha << " b=" << beta << " score=" << score << std::endl;
-                beta = std::min(score + delta, SCORE_INFINITE);
-                //searchDepth = std::max(std::max(1, depth - 4), searchDepth - 1);
-                searchDepth -= (std::abs(score) < 1000);
+            } else if ((result.bound == BOUND_LOWER || result.bound == BOUND_EXACT) && score >= beta) { // Fail high
+                //cout << "  Fail High: a=" << alpha << " b=" << beta << " score=" << score << endl;
+                beta = min(score + delta, SCORE_INFINITE);
+                //searchDepth = max(max(1, depth - 4), searchDepth - 1);
+                searchDepth -= (abs(score) < 1000);
             } else {
                 break;
             }
@@ -3497,18 +3280,17 @@ void Engine::idSearch() {
 
         bestScore = score;
         completedDepth = depth;
+        previousBestMove = bestMove;
+        previousBestScore = bestScore;
 
-        auto [found, tte] = tt.get(sd->position.hash());
-        if (found)
-            bestMove = tte->move();
-        onSearchProgress(SearchEvent(depth, bestMove, bestScore, sd->nbNodes, sd->getElapsed(), tt.usage()));
+        onSearchProgress(SearchEvent(depth, bestMove, bestScore, bestBound, sd->nbNodes, sd->getElapsed(), tt.usage()));
 
         if (sd->limits.maxDepth > 0 && depth >= sd->limits.maxDepth) break;
 
         if (sd->shouldStopSoft()) break;
     } while ( ++depth < MAX_PLY && !searchAborted() );
 
-    SearchEvent event(depth, bestMove, bestScore, sd->nbNodes, sd->getElapsed(), tt.usage());
+    SearchEvent event(depth, bestMove, bestScore, bestBound, sd->nbNodes, sd->getElapsed(), tt.usage());
 
     if (depth != completedDepth) {
         event.depth = completedDepth;
@@ -3516,6 +3298,99 @@ void Engine::idSearch() {
     }
 
     onSearchFinish(event);
+}
+
+template<Side Me>
+SearchResult Engine::bnsSearch(Score alpha, Score beta, int depth, Move previousBestMove, Score previousBestScore) {
+    const int subtreeCount = sd->rootMoves.size();
+
+    if (subtreeCount == 0) {
+        Score score = pvSearch<Me, NodeType::Root>(alpha, beta, depth, 0, false);
+        return {MOVE_NONE, score, BOUND_EXACT};
+    }
+
+    Position &pos = sd->position;
+
+    auto storeRootResult = [&](Move move, Score score, Bound bound) {
+        auto [found, tte] = tt.get(pos.hash());
+        tt.set(tte, pos.hash(), depth, 0, bound, move, score, true);
+    };
+
+    if (subtreeCount == 1) {
+        Move move = sd->rootMoves.front();
+        pos.doMove<Me>(move);
+        Score score = -pvSearch<~Me, NodeType::NonPV>(0, 1, depth - 1, 1, true);
+        pos.undoMove<Me>(move);
+
+        Bound bound = score >= 0 ? BOUND_LOWER : BOUND_UPPER;
+        storeRootResult(move, score, bound);
+        return {move, score, bound};
+    }
+
+    Score lower = alpha;
+    Score upper = beta;
+    Move bestMove = sd->rootMoves.front();
+    Score bestScore = lower;
+    Bound bestBound = BOUND_LOWER;
+    bool firstGuess = previousBestMove != MOVE_NONE && sd->rootMoves.contains(previousBestMove);
+
+    while (upper - lower >= 2) {
+        Score test = firstGuess
+            ? min(max(previousBestScore, lower + 1), upper - 1)
+            : lower + (upper - lower) * (subtreeCount - 1) / subtreeCount;
+        int betterCount = 0;
+        Move candidateMove = MOVE_NONE;
+        Score candidateScore = -SCORE_INFINITE;
+
+        auto searchMove = [&](Move move) {
+            pos.doMove<Me>(move);
+            Score value = -pvSearch<~Me, NodeType::NonPV>(-test, -(test - 1), depth - 1, 1, true);
+            pos.undoMove<Me>(move);
+
+            if (value > candidateScore) {
+                candidateScore = value;
+                candidateMove = move;
+            }
+
+            if (value >= test) {
+                betterCount++;
+                bestMove = move;
+                bestScore = value;
+            }
+        };
+
+        if (firstGuess) {
+            searchMove(previousBestMove);
+        }
+
+        for (Move move : sd->rootMoves) {
+            if (firstGuess && move == previousBestMove)
+                continue;
+
+            searchMove(move);
+        }
+
+        if (betterCount == 1) {
+            storeRootResult(bestMove, bestScore, BOUND_LOWER);
+            return {bestMove, bestScore, BOUND_LOWER};
+        }
+
+        if (betterCount == 0) {
+            upper = test - 1;
+            bestMove = candidateMove;
+            bestScore = candidateScore;
+            bestBound = BOUND_UPPER;
+        } else {
+            lower = test;
+            bestScore = lower;
+            bestBound = BOUND_LOWER;
+        }
+
+        firstGuess = false;
+    }
+
+    storeRootResult(bestMove, bestScore, bestBound);
+    return {bestMove, bestScore, bestBound};
 }
 
 // Negamax search
@@ -3532,8 +3407,8 @@ Score Engine::pvSearch(Score alpha, Score beta, int depth, int ply, bool cutNode
 
     // Mate distance pruning
     if (!RootNode) {
-        alpha = std::max(alpha, -SCORE_MATE + ply);
-        beta  = std::min(beta, SCORE_MATE - ply - 1);
+        alpha = max(alpha, -SCORE_MATE + ply);
+        beta  = min(beta, SCORE_MATE - ply - 1);
 
         if (alpha >= beta) return alpha;
     }
@@ -3557,8 +3432,6 @@ Score Engine::pvSearch(Score alpha, Score beta, int depth, int ply, bool cutNode
         ttScore = tte->score(ply);
     }
     bool ttPv = PvNode || (ttHit && tte->isPv());
-    Move ttMove = ttHit ? tte->move() : MOVE_NONE;
-
     // Transposition Table cutoff
     if (!PvNode && ttHit && tte->depth() >= depth && tte->canCutoff(alpha, beta, ply)) {
         return ttScore;
@@ -3578,14 +3451,9 @@ Score Engine::pvSearch(Score alpha, Score beta, int depth, int ply, bool cutNode
     sd->moveHistory.clearKillers(ply+1);
 
     int nbMoves = 0;
-    MovePicker mp(pos, ttMove, &sd->moveHistory, ply);
     PartialMoveList quietMoves;
     
-    mp.enumerate<MAIN, Me>([&](Move move, bool& skipQuiets) -> bool {
-        // Honor UCI searchmoves
-        if (RootNode && sd->limits.searchMoves.size() > 0 && !sd->limits.searchMoves.contains(move))
-            return true; // continue
-
+    auto searchMove = [&](Move move) -> bool {
         nbMoves++;
 
         bool moveIsTactical = pos.isTactical(move);
@@ -3628,7 +3496,15 @@ Score Engine::pvSearch(Score alpha, Score beta, int depth, int ply, bool cutNode
         }
 
         return true;
-    });
+    };
+
+    if constexpr (RootNode) {
+        for (Move move : sd->rootMoves) {
+            if (!searchMove(move)) break;
+        }
+    } else {
+        enumerateLegalMoves<Me>(pos, searchMove);
+    }
 
     // Checkmate / Stalemate detection
     if (nbMoves == 0) {
@@ -3696,12 +3572,7 @@ Score Engine::qSearch(Score alpha, Score beta, int depth, int ply) {
         bestScore = eval;
     }
 
-    Move ttMove = tte->move();
-    // If ttMove is quiet we don't want to use it past a certain depth to allow qSearch to stabilize
-    bool useTTMove = ttHit && isValidMove(ttMove) && (depth >= -7 || pos.inCheck() || pos.isTactical(ttMove));
-    MovePicker mp(pos, useTTMove ? ttMove : MOVE_NONE);
-
-    mp.enumerate<QUIESCENCE, Me>([&](Move move, /*unused*/bool& skipQuiets) -> bool {
+    enumerateLegalMoves<Me, TACTICAL_MOVES>(pos, [&](Move move) -> bool {
         // SEE Pruning
         if (!pos.see(move, 0)) return true; // continue;
         
@@ -3734,18 +3605,11 @@ Score Engine::qSearch(Score alpha, Score beta, int depth, int ply) {
     return bestScore;
 }
 
-} /* namespace alette */
 #include <ctime>
-
-namespace alette {
 
 constexpr int DEFAULT_BENCH_DEPTH = 8;
 
 void bench(int depth);
-    
-} /* namespace alette */
-
-namespace alette {
 
 Console console;
 
@@ -3753,15 +3617,15 @@ Console::~Console() {
     if (file != nullptr) delete file;
 }
 
-std::istream& Console::getline(std::string& x) {
-    std::getline(std::cin, x);
+istream& Console::getline(string& x) {
+    std::getline(cin, x);
     console.log(x, true).log('\n');
-    return std::cin;
+    return cin;
 }
 
-void Console::setLogFile(const std::string &filename) {
+void Console::setLogFile(const string &filename) {
     if (file != nullptr) delete file;
-    file = new std::ofstream(filename, std::ios::app);
+    file = new ofstream(filename, ios::app);
 }
 
 Uci::Uci()
@@ -3773,7 +3637,7 @@ Uci::Uci()
         {"Threads", UciOption(1, 1, 1)}
     }}
 {
-    console << "alette " << VERSION << " by Joseph Huang" << std::endl;
+    console << "alette " << VERSION << " by Joseph Huang" << endl;
 
     commands["uci"] = &Uci::cmdUci;
     commands["isready"] = &Uci::cmdIsReady;
@@ -3792,7 +3656,7 @@ Uci::Uci()
     commands["bench"] = &Uci::cmdBench;
 }
 
-Square Uci::parseSquare(std::string str) {
+Square Uci::parseSquare(string str) {
     if (str.length() < 2) return SQ_NONE;
 
     char col = str[0], row = str[1];
@@ -3802,34 +3666,39 @@ Square Uci::parseSquare(std::string str) {
     return square(File(col - 'a'), Rank(row - '1'));
 }
 
-std::string Uci::formatSquare(Square sq) {
-    std::string str;
+string Uci::formatSquare(Square sq) {
+    string str;
     str += 'a'+fileOf(sq);
     str += '1'+rankOf(sq);
 
     return str;
 }
 
-std::string Uci::formatScore(Score score) {
-    std::stringstream ss;
+string Uci::formatScore(Score score, Bound bound) {
+    stringstream ss;
 
     if (abs(score) >= SCORE_MATE_MAX_PLY) {
         ss << "mate " << (score > 0 ? SCORE_MATE - score + 1 : -SCORE_MATE - score) / 2;
     } else {
         ss << "cp " << score;
     }
+
+    if (bound == BOUND_LOWER)
+        ss << " lowerbound";
+    else if (bound == BOUND_UPPER)
+        ss << " upperbound";
     
     return ss.str();
 }
 
-std::string Uci::formatMove(Move m) {
+string Uci::formatMove(Move m) {
     if (m == MOVE_NONE) {
         return "(none)";
     } else if (m == MOVE_NULL) {
         return "(null)";
     }
     
-    std::string str = formatSquare(moveFrom(m)) + formatSquare(moveTo(m));
+    string str = formatSquare(moveFrom(m)) + formatSquare(moveTo(m));
     
     if (moveType(m) == PROMOTION) {
         str += " pnbrqk"[movePromotionType(m)];
@@ -3838,7 +3707,7 @@ std::string Uci::formatMove(Move m) {
     return str;
 }
 
-Move Uci::parseMove(std::string str) const {
+Move Uci::parseMove(string str) const {
     if (str.length() == 5) str[4] = char(tolower(str[4]));
 
     Move move;
@@ -3855,24 +3724,24 @@ Move Uci::parseMove(std::string str) const {
 }
 
 void Uci::loop(int argc, char* argv[]) {
-    if (argc > 1 && std::string(argv[1]) == "bench") {
+    if (argc > 1 && string(argv[1]) == "bench") {
         int depth = DEFAULT_BENCH_DEPTH;
-        if (argc > 2) depth = parseInt64(std::string(argv[2]));
+        if (argc > 2) depth = parseInt64(string(argv[2]));
 
         bench(depth);
 
         return;
     }
 
-    std::string line, token;
+    string line, token;
 
     while(console.getline(line)) {
-        std::istringstream parser(line);
+        istringstream parser(line);
 
         if (line.empty()) continue;
 
         token.clear();
-        parser >> std::skipws >> token;
+        parser >> skipws >> token;
 
         bool unknownCommand = true, exit = false;
         for (auto const& [cmd, handler] : commands) {
@@ -3888,7 +3757,7 @@ void Uci::loop(int argc, char* argv[]) {
         }
 
         if (unknownCommand) {
-            console << "Unknown command '" << token << "'" << std::endl;
+            console << "Unknown command '" << token << "'" << endl;
         }
 
         if (exit) {
@@ -3897,37 +3766,37 @@ void Uci::loop(int argc, char* argv[]) {
     }
 
     // cleanup
-    console << "Exiting UCI loop" << std::endl;
+    console << "Exiting UCI loop" << endl;
 }
 
-bool Uci::cmdUci(std::istringstream &is) {
-    console << "id name alette " << VERSION << std::endl;
-    console << "id author Joseph Huang" << std::endl;
+bool Uci::cmdUci(istringstream &is) {
+    console << "id name alette " << VERSION << endl;
+    console << "id author Joseph Huang" << endl;
 
-    console << std::endl;
+    console << endl;
 
     for (auto const& [name, option] : options) {
-        console << "option name " << name << " " << option << std::endl;
+        console << "option name " << name << " " << option << endl;
     }
 
-    console << "uciok" << std::endl;
+    console << "uciok" << endl;
 
     return true;
 }
 
-bool Uci::cmdIsReady(std::istringstream& is) {
-    console << "readyok" << std::endl;
+bool Uci::cmdIsReady(istringstream& is) {
+    console << "readyok" << endl;
 
     return true;
 }
 
-bool Uci::cmdUciNewGame(std::istringstream& is) {
+bool Uci::cmdUciNewGame(istringstream& is) {
     engine.newGame();
     return true;
 }
 
-bool Uci::cmdSetOption(std::istringstream& is) {
-    std::string token, name, value;
+bool Uci::cmdSetOption(istringstream& is) {
+    string token, name, value;
 
     // name
     is >> token;
@@ -3940,12 +3809,12 @@ bool Uci::cmdSetOption(std::istringstream& is) {
     }
 
     const CaseInsensitiveComparator compare;
-    auto option = std::find_if(options.begin(), options.end(), [&] (const OptionEntry &entry) {
+    auto option = find_if(options.begin(), options.end(), [&] (const OptionEntry &entry) {
         return !compare(entry.name, name) && !compare(name, entry.name);
     });
 
     if (option == options.end()) {
-        console << "Unknown option '" << name << "'" << std::endl;
+        console << "Unknown option '" << name << "'" << endl;
         return true;
     }
 
@@ -3954,8 +3823,8 @@ bool Uci::cmdSetOption(std::istringstream& is) {
     return true;
 }
 
-bool Uci::cmdPosition(std::istringstream& is) {
-    std::string token, fen;
+bool Uci::cmdPosition(istringstream& is) {
+    string token, fen;
 
     is >> token;
 
@@ -3972,7 +3841,7 @@ bool Uci::cmdPosition(std::istringstream& is) {
     }
 
     if (!engine.position().setFromFEN(fen)) {
-        console << "Invalid FEN position" << std::endl;
+        console << "Invalid FEN position" << endl;
         return true;
     }
 
@@ -3987,8 +3856,8 @@ bool Uci::cmdPosition(std::istringstream& is) {
     return true;
 }
 
-bool Uci::cmdGo(std::istringstream& is) {
-    std::string token;
+bool Uci::cmdGo(istringstream& is) {
+    string token;
     SearchLimits params;
 
     while (is >> token) {
@@ -4021,8 +3890,8 @@ bool Uci::cmdGo(std::istringstream& is) {
             params.maxDepth = parseInt64(token);
         } else if (token == "nodes") {
             is >> token;
-            std::cerr << "node limit is not supported";
-            std::terminate();
+            cerr << "node limit is not supported";
+            terminate();
         } else if (token == "mate") {
             // unsupported
         } else if (token == "movetime") {
@@ -4037,20 +3906,13 @@ bool Uci::cmdGo(std::istringstream& is) {
     return true;
 }
 
-bool Uci::cmdDebug(std::istringstream& is) {
-    std::string token;
+bool Uci::cmdDebug(istringstream& is) {
+    string token;
     is >> token;
 
     if (token == "moves") {
         enumerateLegalMoves(engine.position(), [&] (Move m) {
-            console << Uci::formatMove(m) << std::endl;
-            return true;
-        });
-    } else if (token == "movepicker") {
-        MovePicker mp(engine.position());
-
-        mp.enumerate<MAIN>([&] (Move m, bool& skipQuiets) {
-            console << Uci::formatMove(m) << std::endl;
+            console << Uci::formatMove(m) << endl;
             return true;
         });
     } else if (token == "see") {
@@ -4058,27 +3920,27 @@ bool Uci::cmdDebug(std::istringstream& is) {
         Move m = Uci::parseMove(token);
 
         if (m == MOVE_NONE) {
-            console << "Invalid move " << token << std::endl;
+            console << "Invalid move " << token << endl;
             return true;
         }
 
         is >> token;
         int threshold = parseInt64(token);
 
-        console << Uci::formatMove(m) << "/" << threshold << " => " << (engine.position().see(m, threshold) ? "PASS" : "FAIL") << std::endl;
+        console << Uci::formatMove(m) << "/" << threshold << " => " << (engine.position().see(m, threshold) ? "PASS" : "FAIL") << endl;
     } else {
-        console << engine.position() << std::endl;
+        console << engine.position() << endl;
     }
     
     return true;
 }
 
-bool Uci::cmdEval(std::istringstream& is) {
-    console << "Static eval: " << evaluate(engine.position()) << std::endl;
+bool Uci::cmdEval(istringstream& is) {
+    console << "Static eval: " << evaluate(engine.position()) << endl;
     return true;
 }
 
-bool Uci::cmdPerft(std::istringstream& is) {
+bool Uci::cmdPerft(istringstream& is) {
     int depth = 1;
     is >> depth;
 
@@ -4087,22 +3949,22 @@ bool Uci::cmdPerft(std::istringstream& is) {
     return true;
 }
 
-bool Uci::cmdStop(std::istringstream& is) {
+bool Uci::cmdStop(istringstream& is) {
     engine.stop();
     return true;
 }
 
-bool Uci::cmdQuit(std::istringstream& is) {
+bool Uci::cmdQuit(istringstream& is) {
     return false;
 }
 
-bool Uci::cmdTest(std::istringstream& is) {
+bool Uci::cmdTest(istringstream& is) {
     Test::run();
     
     return true;
 }
 
-bool Uci::cmdBench(std::istringstream& is) {
+bool Uci::cmdBench(istringstream& is) {
     int depth = DEFAULT_BENCH_DEPTH;
     is >> depth;
 
@@ -4115,29 +3977,27 @@ void UciEngine::onSearchProgress(const SearchEvent &event) {
     console << "info"
         << " depth " << event.depth 
         << " multipv " << 1
-        << " score " << Uci::formatScore(event.bestScore)
+        << " score " << Uci::formatScore(event.bestScore, event.bound)
         << " nodes " << event.nbNodes
-        << " nps " << (int)((float)event.nbNodes / std::max<std::common_type_t<int, TimeMs>>(1, event.elapsed) * 1000.0f)
+        << " nps " << (int)((float)event.nbNodes / max<common_type_t<int, TimeMs>>(1, event.elapsed) * 1000.0f)
         << " time " << event.elapsed
         << " hashfull " << event.hashfull
-        << " pv " << Uci::formatMove(event.bestMove) << std::endl;
+        << " pv " << Uci::formatMove(event.bestMove) << endl;
 }
 
 void UciEngine::onSearchFinish(const SearchEvent &event) {
-    console << "bestmove " << Uci::formatMove(event.bestMove) << std::endl;
+    console << "bestmove " << Uci::formatMove(event.bestMove) << endl;
 }
 
-} /* namespace alette */
-
-namespace alette::Test {
+namespace Test {
 
 struct TestCase {
-    std::string fen;
+    string fen;
     int depth;
     size_t nbNodes;
 };
 
-std::vector<TestCase> ALL_TESTS = {
+vector<TestCase> ALL_TESTS = {
     {"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", 6, 119060324},             // Startpos
     {"r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1", 5, 193690690}, // Kiwipete
     {"8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - -", 6, 11030083},                                 // En passant & pins
@@ -4155,38 +4015,35 @@ void run() {
     int i = 1, nbTest = ALL_TESTS.size(), nbFailed = 0;
 
     for(auto t : ALL_TESTS) {
-        console << "[Test " << i << "/" << nbTest << "] \"" << t.fen << "\"" << std::endl;
+        console << "[Test " << i << "/" << nbTest << "] \"" << t.fen << "\"" << endl;
 
         pos.setFromFEN(t.fen);
         size_t result = perft<false>(pos, t.depth);
 
         if (result == t.nbNodes) {
-            console << "  SUCCESS - " << t.nbNodes << " == " << result << std::endl;
+            console << "  SUCCESS - " << t.nbNodes << " == " << result << endl;
         } else {
-            console << "  FAILED! - " << t.nbNodes << " != " << result << std::endl;
+            console << "  FAILED! - " << t.nbNodes << " != " << result << endl;
             nbFailed++;
         }
 
         i++;
     }
 
-    console << std::endl << std::endl;
+    console << endl << endl;
 
     if (nbFailed > 0) {
-        console << "##############################" << std::endl;
-        console << "/!\\ Some tests failed :( /!\\" << std::endl;
-        console << "##############################" << std::endl;
+        console << "##############################" << endl;
+        console << "/!\\ Some tests failed :( /!\\" << endl;
+        console << "##############################" << endl;
     } else {
-        console << "----------------------------------------" << std::endl;
-        console << " Congratulations! All tests succeeded ! " << std::endl;
-        console << "----------------------------------------" << std::endl;
-    }
-    
+        console << "----------------------------------------" << endl;
+        console << " Congratulations! All tests succeeded ! " << endl;
+        console << "----------------------------------------" << endl;
+    }    
 }
 
-} /* namespace alette::Test */
-
-namespace alette {
+}
 
 /**
  * Perft using the legal move generator (faster)
@@ -4219,7 +4076,7 @@ size_t perft(Position &pos, int depth) {
         total += n;
 
         if (Div && n > 0)
-            console << Uci::formatMove(move) << ": " << n << std::endl;
+            console << Uci::formatMove(move) << ": " << n << endl;
 
         return true;
     });
@@ -4241,22 +4098,18 @@ template size_t perft<true>(Position &pos, int depth);
 template size_t perft<false>(Position &pos, int depth);
 
 void perft(Position &pos, int depth) {
-    console << "perft depth=" << depth << std::endl;
+    console << "perft depth=" << depth << endl;
     auto begin = now();
     size_t n = perft<true>(pos, depth);
     auto end = now();
 
     auto elapsed = end - begin;
-    console << std::endl << "Nodes: " << n << std::endl;
-	console << "NPS: " << size_t(n * 1000 / elapsed) << std::endl;
-	console << "Time: " << elapsed << "ms" << std::endl;
+    console << endl << "Nodes: " << n << endl;
+	console << "NPS: " << size_t(n * 1000 / elapsed) << endl;
+	console << "Time: " << elapsed << "ms" << endl;
 }
 
-} /* namespace alette */
-
-namespace alette {
-
-std::vector<std::string> BENCH_POSITIONS = {
+vector<string> BENCH_POSITIONS = {
     // fens from Stormphrax, from alexandria, ultimately from bitgenie
     "r3k2r/2pb1ppp/2pp1q2/p7/1nP1B3/1P2P3/P2N1PPP/R2QK2R w KQkq a6 0 14",
     "4rrk1/2p1b1p1/p1p3q1/4p3/2P2n1p/1P1NR2P/PB3PP1/3R1QK1 b - - 2 24",
@@ -4315,7 +4168,7 @@ public:
     size_t nbNodes = 0;
     TimeMs elapsed = 0;
 
-    size_t nps() { return 1000ull * nbNodes / std::max((uint64_t)elapsed, (uint64_t)1); }
+    size_t nps() { return 1000ull * nbNodes / max((uint64_t)elapsed, (uint64_t)1); }
 
 private:
     virtual void onSearchProgress(const SearchEvent &event) {
@@ -4335,8 +4188,8 @@ void bench(int depth) {
         SearchLimits limits;
         limits.maxDepth = depth;
 
-        console << "position fen " << fen << std::endl;
-        console << "go depth " << depth << std::endl;
+        console << "position fen " << fen << endl;
+        console << "go depth " << depth << endl;
 
         engine.newGame();
         engine.position().setFromFEN(fen);
@@ -4344,9 +4197,9 @@ void bench(int depth) {
         engine.waitForSearchFinish();
     }
 
-    console << std::endl << "-----------------------------" << std::endl;
-    console << "Elapsed: " << engine.elapsed << std::endl;
-    console << engine.nbNodes << " nodes " << engine.nps() << " nps" << std::endl;
+    console << endl << "-----------------------------" << endl;
+    console << "Elapsed: " << engine.elapsed << endl;
+    console << engine.nbNodes << " nodes " << engine.nps() << " nps" << endl;
 }
 
 } /* namespace alette  */
