@@ -1,6 +1,7 @@
 /alette
 /alette.exe
 build/*
+build-clang/*
 .vscode
 tmp
 *.log

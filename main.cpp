@@ -16,6 +16,9 @@ You should have received a copy of the GNU General Public License along with thi
 #include <iomanip>
 #include <fstream>
 #include <filesystem>
+#include <queue>
+#include <mutex>
+#include <condition_variable>
 
 #include <set>
 #include <cassert>
@@ -23,6 +26,8 @@ You should have received a copy of the GNU General Public License along with thi
 #include <functional>
 
 #include <chrono>
+
+#include "asio.h"
 
 namespace alette {
 
@@ -1998,7 +2003,6 @@ private:
     inline void idSearch() { rootPosition.getSideToMove() == WHITE ? idSearch<WHITE>() : idSearch<BLACK>(); }
     template<Side Me> void idSearch();
 
-    template<Side Me> SearchResult bnsSearch(Score alpha, Score beta, int depth, Move previousBestMove, Score previousBestScore);
     template<Side Me, NodeType NT> Score pvSearch(Score alpha, Score beta, int depth, int ply, bool cutNode);
 
     template<Side Me, NodeType NT> Score qSearch(Score alpha, Score beta, int depth, int ply);
@@ -2022,6 +2026,7 @@ public:
 
     void setLogFile(const string &filename);
     istream& getline(string& str);
+    void logInput(const string &str);
 
     template <class T> friend Console& operator<<(Console& console, const T& x);
     friend Console& operator<<(Console& console, Manipulator manip);
@@ -2118,6 +2123,8 @@ private:
     bool cmdPerft(istringstream& is);
     bool cmdTest(istringstream& is);
     bool cmdBench(istringstream& is);
+
+    bool processLine(const string &line);
 };
 
 } /* namespace alette */
@@ -3233,50 +3240,108 @@ void Engine::stop() {
 // Iterative deepening loop
 template<Side Me>
 void Engine::idSearch() {
+    Position &pos = sd->position;
+
     Score bestScore;
     Bound bestBound = BOUND_EXACT;
-    int depth = 1, searchDepth, completedDepth = 0;
+    int depth = 1, completedDepth = 0;
     Move bestMove, previousBestMove = MOVE_NONE;
     Score previousBestScore = 0;
 
     do{
-        Score alpha = -SCORE_INFINITE, beta = SCORE_INFINITE;
-        Score delta = 0, score = -SCORE_INFINITE;
+        const int subtreeCount = sd->rootMoves.size();
+        SearchResult result;
 
-        searchDepth = depth;
+        if (subtreeCount == 0) {
+            Score score = pvSearch<Me, NodeType::Root>(-SCORE_INFINITE, SCORE_INFINITE, depth, 0, false);
+            result = {MOVE_NONE, score, BOUND_EXACT};
+        } else if (subtreeCount == 1) {
+            Move move = sd->rootMoves.front();
+            pos.doMove<Me>(move);
+            Score score = -pvSearch<~Me, NodeType::NonPV>(0, 1, depth - 1, 1, true);
+            pos.undoMove<Me>(move);
 
-        // Aspiration window
-        if (depth > 4) {
-            delta = 16 + abs(bestScore)/100;
-            alpha = max(-SCORE_INFINITE, bestScore - delta);
-            beta  = min( SCORE_INFINITE, bestScore + delta);
-        }
+            Bound bound = score >= 0 ? BOUND_LOWER : BOUND_UPPER;
+            auto [found, tte] = tt.get(pos.hash());
+            tt.set(tte, pos.hash(), depth, 0, bound, move, score, true);
+            result = {move, score, bound};
+        } else {
+            Score lower = -SCORE_INFINITE;
+            Score upper = SCORE_INFINITE;
+            Move bestMove = sd->rootMoves.front();
+            Score bestScore = lower;
+            Bound bestBound = BOUND_LOWER;
+            bool firstGuess = previousBestMove != MOVE_NONE && sd->rootMoves.contains(previousBestMove);
+            bool resultReady = false;
 
-        do {
-            if (alpha < -1000) alpha = -SCORE_INFINITE;
-            if (beta > 1000) beta = SCORE_INFINITE;
-            //cout << "  depth=" << searchDepth << " d=" << delta << endl;
-            SearchResult result = bnsSearch<Me>(alpha, beta, searchDepth, previousBestMove, previousBestScore);
-            score = result.score;
-            bestMove = result.move;
-            bestBound = result.bound;
+            while (upper - lower >= 2) {
+                Score test = firstGuess
+                    ? min(max(previousBestScore, lower + 1), upper - 1)
+                    : lower + (upper - lower) * (subtreeCount - 1) / subtreeCount;
+                int betterCount = 0;
+                Move candidateMove = MOVE_NONE;
+                Score candidateScore = -SCORE_INFINITE;
 
-            if ((result.bound == BOUND_UPPER || result.bound == BOUND_EXACT) && score <= alpha) { // Fail low
-                //cout << "  Fail Low: a=" << alpha << " b=" << beta << " score=" << score << endl;
-                beta = (alpha + beta) / 2;
-                alpha = max(score - delta, -SCORE_INFINITE);
-                searchDepth = depth;
-            } else if ((result.bound == BOUND_LOWER || result.bound == BOUND_EXACT) && score >= beta) { // Fail high
-                //cout << "  Fail High: a=" << alpha << " b=" << beta << " score=" << score << endl;
-                beta = min(score + delta, SCORE_INFINITE);
-                //searchDepth = max(max(1, depth - 4), searchDepth - 1);
-                searchDepth -= (abs(score) < 1000);
-            } else {
-                break;
+                auto searchMove = [&](Move move) {
+                    pos.doMove<Me>(move);
+                    Score value = -pvSearch<~Me, NodeType::NonPV>(-test, -(test - 1), depth - 1, 1, true);
+                    pos.undoMove<Me>(move);
+
+                    if (value > candidateScore) {
+                        candidateScore = value;
+                        candidateMove = move;
+                    }
+
+                    if (value >= test) {
+                        betterCount++;
+                        bestMove = move;
+                        bestScore = value;
+                    }
+                };
+
+                if (firstGuess) {
+                    searchMove(previousBestMove);
+                }
+
+                for (Move move : sd->rootMoves) {
+                    if (firstGuess && move == previousBestMove)
+                        continue;
+
+                    searchMove(move);
+                }
+
+                if (betterCount == 1) {
+                    auto [found, tte] = tt.get(pos.hash());
+                    tt.set(tte, pos.hash(), depth, 0, BOUND_LOWER, bestMove, bestScore, true);
+                    result = {bestMove, bestScore, BOUND_LOWER};
+                    resultReady = true;
+                    break;
+                }
+
+                if (betterCount == 0) {
+                    upper = test - 1;
+                    bestMove = candidateMove;
+                    bestScore = candidateScore;
+                    bestBound = BOUND_UPPER;
+                } else {
+                    lower = test;
+                    bestScore = lower;
+                    bestBound = BOUND_LOWER;
+                }
+
+                firstGuess = false;
             }
 
-            delta += delta / 2;
-        } while (!searchAborted());
+            if (!resultReady) {
+                auto [found, tte] = tt.get(pos.hash());
+                tt.set(tte, pos.hash(), depth, 0, bestBound, bestMove, bestScore, true);
+                result = {bestMove, bestScore, bestBound};
+            }
+        }
+
+        Score score = result.score;
+        bestMove = result.move;
+        bestBound = result.bound;
 
         bestScore = score;
         completedDepth = depth;
@@ -3298,99 +3363,6 @@ void Engine::idSearch() {
     }
 
     onSearchFinish(event);
-}
-
-template<Side Me>
-SearchResult Engine::bnsSearch(Score alpha, Score beta, int depth, Move previousBestMove, Score previousBestScore) {
-    const int subtreeCount = sd->rootMoves.size();
-
-    if (subtreeCount == 0) {
-        Score score = pvSearch<Me, NodeType::Root>(alpha, beta, depth, 0, false);
-        return {MOVE_NONE, score, BOUND_EXACT};
-    }
-
-    Position &pos = sd->position;
-
-    auto storeRootResult = [&](Move move, Score score, Bound bound) {
-        auto [found, tte] = tt.get(pos.hash());
-        tt.set(tte, pos.hash(), depth, 0, bound, move, score, true);
-    };
-
-    if (subtreeCount == 1) {
-        Move move = sd->rootMoves.front();
-        pos.doMove<Me>(move);
-        Score score = -pvSearch<~Me, NodeType::NonPV>(0, 1, depth - 1, 1, true);
-        pos.undoMove<Me>(move);
-
-        Bound bound = score >= 0 ? BOUND_LOWER : BOUND_UPPER;
-        storeRootResult(move, score, bound);
-        return {move, score, bound};
-    }
-
-    Score lower = alpha;
-    Score upper = beta;
-    Move bestMove = sd->rootMoves.front();
-    Score bestScore = lower;
-    Bound bestBound = BOUND_LOWER;
-    bool firstGuess = previousBestMove != MOVE_NONE && sd->rootMoves.contains(previousBestMove);
-
-    while (upper - lower >= 2) {
-        Score test = firstGuess
-            ? min(max(previousBestScore, lower + 1), upper - 1)
-            : lower + (upper - lower) * (subtreeCount - 1) / subtreeCount;
-        int betterCount = 0;
-        Move candidateMove = MOVE_NONE;
-        Score candidateScore = -SCORE_INFINITE;
-
-        auto searchMove = [&](Move move) {
-            pos.doMove<Me>(move);
-            Score value = -pvSearch<~Me, NodeType::NonPV>(-test, -(test - 1), depth - 1, 1, true);
-            pos.undoMove<Me>(move);
-
-            if (value > candidateScore) {
-                candidateScore = value;
-                candidateMove = move;
-            }
-
-            if (value >= test) {
-                betterCount++;
-                bestMove = move;
-                bestScore = value;
-            }
-        };
-
-        if (firstGuess) {
-            searchMove(previousBestMove);
-        }
-
-        for (Move move : sd->rootMoves) {
-            if (firstGuess && move == previousBestMove)
-                continue;
-
-            searchMove(move);
-        }
-
-        if (betterCount == 1) {
-            storeRootResult(bestMove, bestScore, BOUND_LOWER);
-            return {bestMove, bestScore, BOUND_LOWER};
-        }
-
-        if (betterCount == 0) {
-            upper = test - 1;
-            bestMove = candidateMove;
-            bestScore = candidateScore;
-            bestBound = BOUND_UPPER;
-        } else {
-            lower = test;
-            bestScore = lower;
-            bestBound = BOUND_LOWER;
-        }
-
-        firstGuess = false;
-    }
-
-    storeRootResult(bestMove, bestScore, bestBound);
-    return {bestMove, bestScore, bestBound};
 }
 
 // Negamax search
@@ -3619,8 +3591,12 @@ Console::~Console() {
 
 istream& Console::getline(string& x) {
     std::getline(cin, x);
-    console.log(x, true).log('\n');
+    logInput(x);
     return cin;
+}
+
+void Console::logInput(const string &x) {
+    log(x, true).log('\n');
 }
 
 void Console::setLogFile(const string &filename) {
@@ -3733,40 +3709,114 @@ void Uci::loop(int argc, char* argv[]) {
         return;
     }
 
-    string line, token;
+    string line;
 
-    while(console.getline(line)) {
-        istringstream parser(line);
+#if defined(ASIO_HAS_STDIN)
+    asio::io_context io;
+    asio::streambuf inputBuffer;
+    asio::error_code assignError;
+    asio::stdin_handle stdinHandle(io);
+    stdinHandle.assign(assignError);
 
-        if (line.empty()) continue;
+    if (!assignError) {
+        function<void()> readNext;
+        readNext = [&] {
+            asio::async_read_until(stdinHandle, inputBuffer, '\n',
+                [&](const asio::error_code &ec, size_t) {
+                    if (ec) {
+                        io.stop();
+                        return;
+                    }
 
-        token.clear();
-        parser >> skipws >> token;
+                    string inputLine;
+                    inputLine = inputBuffer.extractLine();
 
-        bool unknownCommand = true, exit = false;
-        for (auto const& [cmd, handler] : commands) {
-            if (cmd != token) continue;
+                    if (!inputLine.empty() && inputLine.back() == '\r')
+                        inputLine.pop_back();
 
-            unknownCommand = false;
+                    console.logInput(inputLine);
 
-            if (!(this->*handler)(parser)) {
-                exit = true;
-            }
+                    if (processLine(inputLine)) {
+                        asio::error_code cancelError;
+                        stdinHandle.cancel(cancelError);
+                        io.stop();
+                    } else {
+                        readNext();
+                    }
+                });
+        };
 
-            break;
+        readNext();
+        io.run();
+
+        console << "Exiting UCI loop" << endl;
+        return;
+    }
+#endif
+
+    queue<string> inputQueue;
+    mutex inputMutex;
+    condition_variable inputReady;
+    bool inputFinished = false;
+
+    thread inputThread([&] {
+        string inputLine;
+
+        while (console.getline(inputLine)) {
+            lock_guard lock(inputMutex);
+            inputQueue.push(inputLine);
+            inputReady.notify_one();
         }
 
-        if (unknownCommand) {
-            console << "Unknown command '" << token << "'" << endl;
+        {
+            lock_guard lock(inputMutex);
+            inputFinished = true;
         }
+        inputReady.notify_all();
+    });
+    inputThread.detach();
 
-        if (exit) {
-            break;
-        }
+    for (;;) {
+        unique_lock lock(inputMutex);
+        inputReady.wait(lock, [&] { return inputFinished || !inputQueue.empty(); });
+
+        if (inputQueue.empty()) break;
+
+        line = std::move(inputQueue.front());
+        inputQueue.pop();
+        lock.unlock();
+
+        if (processLine(line)) break;
     }
 
     // cleanup
     console << "Exiting UCI loop" << endl;
+}
+
+bool Uci::processLine(const string &line) {
+    istringstream parser(line);
+
+    if (line.empty()) return false;
+
+    string token;
+    parser >> skipws >> token;
+
+    bool unknownCommand = true, exit = false;
+    for (auto const& [cmd, handler] : commands) {
+        if (cmd != token) continue;
+
+        unknownCommand = false;
+
+        if (!(this->*handler)(parser)) exit = true;
+
+        break;
+    }
+
+    if (unknownCommand) {
+        console << "Unknown command '" << token << "'" << endl;
+    }
+
+    return exit;
 }
 
 bool Uci::cmdUci(istringstream &is) {

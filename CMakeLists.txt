@@ -19,13 +19,7 @@ target_compile_options(alette PRIVATE
     -fconstexpr-steps=100000000
     -fno-rtti
     -fno-exceptions
-    -mbmi
-    -mbmi2
-    -mpopcnt
-    -msse2
-    -msse3
-    -msse4.1
-    -mavx2
+    -march=native
     $<$<CONFIG:Debug>:-g>
     $<$<CONFIG:Debug>:-O1>
     $<$<CONFIG:Debug>:-DDEBUG>
